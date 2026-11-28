@@ -200,6 +200,10 @@
     .banner.warn { background: var(--amber-bg); color: var(--amber); }
     .link-btn { background: none; border: none; color: var(--primary); font-weight: 700; font-size: 13px; cursor: pointer; padding: 6px 0; text-decoration: underline; }
     .login-card .link-btn { display: block; margin: 12px auto 0; }
+  
+    .num-badge.consult { background: #efeafb; color: #5b3fa8; }
+    .sec-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); padding: 8px 2px 0; }
+    .sec-head span { background: #e3e8ee; color: var(--ink); border-radius: 10px; padding: 0 8px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -727,7 +731,7 @@ function openPatientModal(id) {
   const delBtn = document.getElementById('deletePtBtn');
 
   if (id === null) {
-    document.getElementById('patientModalTitle').textContent = `حجز جديد — دور رقم ${sess.patients.length + 1}`;
+    document.getElementById('patientModalTitle').textContent = 'حجز جديد';
     document.getElementById('ptName').value = '';
     document.getElementById('ptPhone').value = '';
     document.getElementById('ptNote').value = '';
@@ -750,7 +754,8 @@ function openPatientModal(id) {
     document.getElementById('typeConsultBtn').classList.toggle('active', selectedType === 'consult');
     document.getElementById('typeCustomBtn').classList.toggle('active', selectedType === 'exam' && Number(pt.fee) !== 200);
     selectPayMethod(pt.payMethod || 'كاش', document.querySelector(`[data-pay="${pt.payMethod || 'كاش'}"]`));
-    delBtn.style.display = isAdmin ? 'block' : 'none';
+    delBtn.style.display = 'block';
+    delBtn.textContent = isAdmin ? 'حذف الحجز' : 'إلغاء الحجز';
   }
   document.getElementById('patientModal').classList.add('open');
   setTimeout(() => document.getElementById('ptName').focus(), 120);
@@ -823,14 +828,14 @@ async function toggleVision(id) {
 function deleteVisitQuick(id) { editingId = id; deletePatient(); }
 
 async function deletePatient() {
-  if (!isAdmin) return showToast('الحذف للمدير فقط');
-  if (!confirm('حذف هذا المريض نهائياً من قائمة اليوم؟')) return;
+  if (!needOnline()) return;
+  if (!confirm(isAdmin ? 'حذف هذا الحجز نهائياً؟' : 'إلغاء هذا الحجز؟')) return;
   const { data, error } = await sb.from('visits').delete().eq('id', editingId).select('id');
   if (error) return fail(error);
-  if (!data.length) return showToast('غير مسموح بالحذف');
+  if (!data.length) return showToast('مش ممكن تلغي حجز اتكشف — كلّم المدير');
   closeModal('patientModal');
   await refreshAll();
-  showToast('تم الحذف');
+  showToast(isAdmin ? 'تم الحذف' : 'تم إلغاء الحجز');
 }
 
 async function cycleStatus(id) {
@@ -847,6 +852,7 @@ async function cycleStatus(id) {
 }
 
 /* ==================== RENDER ==================== */
+function turnNo(list, p) { return list.filter(q => (q.type === 'consult') === (p.type === 'consult')).indexOf(p) + 1; }
 function renderList() {
   const sess = getCurrentSession();
   const container = document.getElementById('patientList');
@@ -855,11 +861,13 @@ function renderList() {
     inside: { text: 'عند الدكتور', cls: 'inside' },
     done: { text: 'تم الكشف', cls: 'done' }
   };
-  const filtered = sess.patients.filter((p, idx) => {
+  const turn = {}; let ce = 0, cc = 0;
+  sess.patients.forEach(p => { turn[p.id] = p.type === 'consult' ? ++cc : ++ce; });
+  const filtered = sess.patients.filter(p => {
     if (searchQuery) {
       const mName = normAr(p.name).includes(searchQuery);
       const mPhone = (p.phone || '').includes(searchQuery);
-      if (!mName && !mPhone && String(idx + 1) !== searchQuery) return false;
+      if (!mName && !mPhone && String(turn[p.id]) !== searchQuery) return false;
     }
     if (currentFilter === 'waiting') return p.status === 'waiting';
     if (currentFilter === 'inside') return p.status === 'inside';
@@ -874,16 +882,16 @@ function renderList() {
     container.innerHTML = `<div class="empty"><strong>${esc(sess.label)}</strong><span>${sess.patients.length ? 'لا توجد نتائج مطابقة' : 'لا توجد حجوزات بعد — اضغط "حجز جديد" لإضافة أول حالة'}</span></div>`;
     return;
   }
-  container.innerHTML = filtered.map(p => {
-    const turnNum = sess.patients.indexOf(p) + 1;
+  const card = p => {
     const st = statusLabels[p.status] || statusLabels.waiting;
     const cardCls = !isAdmin ? 'card' : (p.status === 'inside' ? 'card status-inside' : (p.status === 'done' ? 'card status-done' : 'card'));
     const rest = p.fee - p.paid;
+    const isC = p.type === 'consult';
     return `
       <div class="${cardCls}">
         <div class="card-top">
           <div class="patient-info" onclick="openPatientModal('${p.id}')">
-            <div class="num-badge">${turnNum}</div>
+            <div class="num-badge ${isC ? 'consult' : ''}">${turn[p.id]}</div>
             <div style="min-width:0;">
               <div class="pt-name">${esc(p.name)}</div>
               ${p.phone ? `<div class="pt-phone">${esc(p.phone)}</div>` : ''}
@@ -892,7 +900,7 @@ function renderList() {
           ${isAdmin ? `<button class="status-btn ${st.cls}" onclick="cycleStatus('${p.id}')">${st.text}</button>` : ''}
         </div>
         <div class="meta-row">
-          <span class="badge ${p.type === 'consult' ? 'badge-type-consult' : 'badge-type-exam'}">${p.type === 'consult' ? 'استشارة' : 'كشف'}</span>
+          <span class="badge ${isC ? 'badge-type-consult' : 'badge-type-exam'}">${isC ? 'استشارة' : 'كشف'}</span>
           ${p.fee > 0 ? `<span class="badge badge-fee">${p.paid} / ${p.fee} ج</span>` : `<span class="badge">بدون مبلغ</span>`}
           ${p.paid - p.paid2 > 0 ? `<span class="badge">${esc(p.payMethod || 'كاش')}</span>` : ''}
           ${p.paid2 > 0 ? `<span class="badge">دفعة ثانية ${p.paid2} · ${esc(p.payMethod2)}</span>` : ''}
@@ -905,10 +913,15 @@ function renderList() {
           <span class="grow"></span>
           ${p.phone ? `<a class="act-link" href="tel:${esc(p.phone)}">اتصال</a>` : ''}
           <button class="act-link" onclick="openPatientModal('${p.id}')">تعديل</button>
-          ${isAdmin ? `<button class="act-link danger" onclick="deleteVisitQuick('${p.id}')">حذف</button>` : ''}
+          <button class="act-link danger" onclick="editingId='${p.id}'; deletePatient()">${isAdmin ? 'حذف' : 'إلغاء الحجز'}</button>
         </div>
       </div>`;
-  }).join('');
+  };
+  const ex = filtered.filter(p => p.type !== 'consult'), co = filtered.filter(p => p.type === 'consult');
+  const both = ex.length && co.length;
+  const head = (t, n) => `<div class="sec-head">${t} <span>${n}</span></div>`;
+  container.innerHTML = (both ? head('الكشوفات', ex.length) : '') + ex.map(card).join('') +
+    (both ? head('الاستشارات', co.length) : '') + co.map(card).join('');
 }
 
 function render() {
@@ -1314,6 +1327,12 @@ function parseDMY(str) {
 }
 function toDMY(iso) { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${+d}/${+m}/${y}`; }
 function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+function updateTurnTitle() {
+  if (editingId !== null) return;
+  const isC = selectedType === 'consult';
+  const n = db.patients.filter(p => (p.type === 'consult') === isC).length + 1;
+  document.getElementById('patientModalTitle').textContent = `حجز جديد — ${isC ? 'استشارة' : 'كشف'} رقم ${n}`;
+}
 function syncLastExamVisibility() {
   const has = document.getElementById('ptLastExam').value.trim() !== '';
   document.getElementById('lastExamGroup').style.display = (selectedType === 'consult' || has) ? 'block' : 'none';
@@ -1354,7 +1373,7 @@ function onFeeInput() { if (!paidTouched) document.getElementById('ptPaid').valu
 function onPaidInput() { paidTouched = true; updateRemainHint(); }
 
 function selectVisitType(type, defaultFee) {
-  queueMicrotask(syncLastExamVisibility);
+  queueMicrotask(() => { syncLastExamVisibility(); updateTurnTitle(); });
   selectedType = type;
   document.getElementById('typeExamBtn').classList.toggle('active', type === 'exam' && defaultFee === 200);
   document.getElementById('typeConsultBtn').classList.toggle('active', type === 'consult');
@@ -1518,7 +1537,7 @@ function openFinishDayModal() {
     <div class="modal-note">${exams} كشف · ${consults} استشارة · إجمالي المستحق ${due} ج</div>
     <div style="overflow-x:auto;"><table class="summary-table">
       <thead><tr><th>#</th><th>الاسم</th><th>النوع</th><th>الكلي</th><th>المدفوع</th><th>المتبقي</th>${isAdmin ? '<th>الحالة</th>' : ''}</tr></thead>
-      <tbody>${P.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}${p.note ? ` <small style="color:var(--red)">(${esc(p.note)})</small>` : ''}</td>
+      <tbody>${P.map((p, i) => `<tr><td>${turnNo(P, p)}</td><td>${esc(p.name)}${p.note ? ` <small style="color:var(--red)">(${esc(p.note)})</small>` : ''}</td>
         <td>${p.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${p.fee}</td><td>${p.paid}</td><td>${p.fee - p.paid}</td>${isAdmin ? `<td>${stTxt(p)}</td>` : ''}</tr>`).join('')}</tbody>
     </table></div>`;
   document.getElementById('finishModal').classList.add('open');
