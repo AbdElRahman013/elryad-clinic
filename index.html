@@ -204,6 +204,14 @@
     .num-badge.consult { background: #efeafb; color: #5b3fa8; }
     .sec-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); padding: 8px 2px 0; }
     .sec-head span { background: #e3e8ee; color: var(--ink); border-radius: 10px; padding: 0 8px; font-size: 12px; }
+  
+    .card.status-done { opacity: .82; }
+    @media print {
+      .topbar, .controls, .bottom-bar, .banner, .new-day-btn, .action-row, .status-btn, .toast, #loginOverlay, .modal-backdrop { display: none !important; }
+      body { background: #fff; padding: 0; } .list, .stats-bar, .day-bar { padding: 6px 0; }
+      .list { display: block; } .card { break-inside: avoid; margin-bottom: 6px; box-shadow: none; }
+      .sec-head { margin-top: 10px; }
+    }
   </style>
 </head>
 <body>
@@ -233,6 +241,7 @@
     <div class="header-actions">
       <span class="icon-btn conn" id="connDot">جاري الاتصال</span>
       <button class="icon-btn" onclick="openDirectoryModal()">سجل المرضى</button>
+      <button class="icon-btn" onclick="openUnpaid()">المتبقيات</button>
       <button class="icon-btn admin-only" onclick="openReports()">التقارير</button>
     </div>
   </div>
@@ -342,7 +351,8 @@
     </div>
 
     <button class="btn-save" onclick="savePatient()">حفظ الحجز</button>
-    <button class="btn-danger" id="deletePtBtn" style="display:none;" onclick="deletePatient()">حذف الحجز</button>
+    <button class="btn-outline" id="movePtBtn" style="display:none; margin-top:8px;" onclick="openMove(editingId)">نقل لموعد تاني</button>
+      <button class="btn-danger" id="deletePtBtn" style="display:none;" onclick="deletePatient()">حذف الحجز</button>
   </div>
 </div>
 
@@ -388,6 +398,23 @@
 <div class="modal-backdrop" id="auditModal" onclick="closeModalOnBg(event, 'auditModal')">
   <div class="modal wide"><div class="modal-header"><h3 class="modal-title">سجل التعديلات المالية</h3><button class="close-btn" onclick="closeModal('auditModal')">إغلاق</button></div>
     <div id="auditBody"><div class="empty"><span>جاري التحميل...</span></div></div></div>
+</div>
+
+<div class="modal-backdrop" id="moveModal" onclick="closeModalOnBg(event, 'moveModal')">
+  <div class="modal"><div class="modal-header"><h3 class="modal-title" id="moveTitle"></h3><button class="close-btn" onclick="closeModal('moveModal')">إغلاق</button></div>
+    <p class="modal-note">اختار الموعد الجديد:</p>
+    <div class="day-list" id="moveDays"></div>
+    <div class="field-group" style="margin-top:12px;"><label class="field-label">أو اكتب تاريخ (يوم/شهر/سنة)</label>
+      <input type="text" class="field-input" id="moveDate" placeholder="2/12/2026" style="direction:ltr; text-align:right;" /></div>
+    <button class="btn-save" onclick="moveVisitCustom()">نقل</button></div>
+</div>
+<div class="modal-backdrop" id="histModal" onclick="closeModalOnBg(event, 'histModal')">
+  <div class="modal"><div class="modal-header"><h3 class="modal-title" id="histTitle"></h3><button class="close-btn" onclick="closeModal('histModal')">إغلاق</button></div>
+    <div id="histBody"></div></div>
+</div>
+<div class="modal-backdrop" id="unpaidModal" onclick="closeModalOnBg(event, 'unpaidModal')">
+  <div class="modal wide"><div class="modal-header"><h3 class="modal-title">المتبقيات</h3><button class="close-btn" onclick="closeModal('unpaidModal')">إغلاق</button></div>
+    <div id="unpaidBody"><div class="empty"><span>جاري التحميل...</span></div></div></div>
 </div>
 
 <!-- Reports Modal (admin) -->
@@ -450,6 +477,7 @@
     <div id="adminToolsSection" style="display:flex; flex-direction:column; gap:9px;">
       <button class="btn-outline" onclick="refreshAll(); showToast('تم التحديث');">تحديث البيانات</button>
       <button class="btn-outline" onclick="doLogout()">تسجيل الخروج</button>
+      <button class="btn-outline" onclick="closeModal('toolsModal'); setTimeout(() => window.print(), 250);">طباعة قائمة اليوم</button>
       <button class="btn-outline admin-only" onclick="moveDay()">نقل حجوزات اليوم لتاريخ آخر</button>
       <button class="btn-outline admin-only" onclick="openAudit()">سجل التعديلات المالية</button>
       <button class="btn-outline" onclick="closeModal('toolsModal'); document.getElementById('newPass').value=''; document.getElementById('passModal').classList.add('open');">تغيير كلمة السر</button>
@@ -739,6 +767,7 @@ function openPatientModal(id) {
     selectPayMethod('كاش', document.querySelector('[data-pay="كاش"]'));
     selectVisitType('exam', 200);
     delBtn.style.display = 'none';
+    document.getElementById('movePtBtn').style.display = 'none';
   } else {
     const pt = sess.patients.find(p => p.id === id);
     if (!pt) return;
@@ -755,6 +784,7 @@ function openPatientModal(id) {
     document.getElementById('typeCustomBtn').classList.toggle('active', selectedType === 'exam' && Number(pt.fee) !== 200);
     selectPayMethod(pt.payMethod || 'كاش', document.querySelector(`[data-pay="${pt.payMethod || 'كاش'}"]`));
     delBtn.style.display = 'block';
+    document.getElementById('movePtBtn').style.display = 'block';
     delBtn.textContent = isAdmin ? 'حذف الحجز' : 'إلغاء الحجز';
   }
   document.getElementById('patientModal').classList.add('open');
@@ -911,17 +941,22 @@ function renderList() {
           ${isAdmin ? `<button class="vis-btn ${p.vision ? 'on' : ''}" onclick="toggleVision('${p.id}')">${p.vision ? 'تم قياس النظر' : 'قياس النظر: لم يتم'}</button>` : ''}
           ${rest > 0 ? `<button class="due-btn" onclick="collectRemaining('${p.id}')">تحصيل المتبقي ${rest} ج</button>` : ''}
           <span class="grow"></span>
-          ${p.phone ? `<a class="act-link" href="tel:${esc(p.phone)}">اتصال</a>` : ''}
+          ${p.phone ? `<a class="act-link" href="tel:${esc(p.phone)}">اتصال</a><a class="act-link" target="_blank" rel="noopener" href="https://wa.me/${waNum(p.phone)}">واتساب</a>` : ''}
           <button class="act-link" onclick="openPatientModal('${p.id}')">تعديل</button>
+          <button class="act-link" onclick="openMove('${p.id}')">نقل</button>
           <button class="act-link danger" onclick="editingId='${p.id}'; deletePatient()">${isAdmin ? 'حذف' : 'إلغاء الحجز'}</button>
         </div>
       </div>`;
   };
-  const ex = filtered.filter(p => p.type !== 'consult'), co = filtered.filter(p => p.type === 'consult');
-  const both = ex.length && co.length;
-  const head = (t, n) => `<div class="sec-head">${t} <span>${n}</span></div>`;
-  container.innerHTML = (both ? head('الكشوفات', ex.length) : '') + ex.map(card).join('') +
-    (both ? head('الاستشارات', co.length) : '') + co.map(card).join('');
+  const act = isAdmin ? filtered.filter(p => p.status !== 'done') : filtered;
+  const done = isAdmin ? filtered.filter(p => p.status === 'done') : [];
+  const byRank = (a, b) => (a.status === 'inside' ? 0 : 1) - (b.status === 'inside' ? 0 : 1);
+  const secs = [
+    ['الكشوفات', act.filter(p => p.type !== 'consult').sort(byRank)],
+    ['الاستشارات', act.filter(p => p.type === 'consult').sort(byRank)],
+    ['تم الكشف', done]
+  ].filter(x => x[1].length);
+  container.innerHTML = secs.map(([t, l]) => (secs.length > 1 ? `<div class="sec-head">${t} <span>${l.length}</span></div>` : '') + l.map(card).join('')).join('');
 }
 
 function render() {
@@ -1113,6 +1148,7 @@ function renderReport() {
 }
 
 async function goToDay(day) {
+  closeModal('unpaidModal');
   closeModal('reportsModal');
   await switchSession(day);
 }
@@ -1264,6 +1300,68 @@ function checkBackupReminder() {
   if (days !== null && days < 7) { el.style.display = 'none'; return; }
   el.innerHTML = (days === null ? 'لسه ماعملتش نسخة احتياطية.' : 'مر ' + days + ' يوم على آخر نسخة احتياطية.') + ' <button class="link-btn" onclick="exportFullBackup()">حمّلها دلوقتي</button>';
   el.style.display = 'block';
+}
+
+
+/* ==================== MOVE BOOKING, HISTORY, UNPAID ==================== */
+function waNum(ph) { const d = normDigits(String(ph)).replace(/\D/g, ''); return d.startsWith('01') ? '2' + d : d; }
+
+let moveId = null;
+function openMove(id) {
+  const p = db.patients.find(x => x.id === id);
+  if (!p) return;
+  moveId = id;
+  document.getElementById('moveTitle').textContent = 'نقل حجز ' + p.name;
+  document.getElementById('moveDays').innerHTML = getNextClinicDates().filter(u => u.id !== db.activeDay)
+    .map(u => `<button class="day-row" onclick="moveVisit('${u.id}')"><span>${esc(u.label)}</span><small>نقل</small></button>`).join('');
+  document.getElementById('moveDate').value = '';
+  closeModal('patientModal');
+  document.getElementById('moveModal').classList.add('open');
+}
+function moveVisitCustom() {
+  const iso = parseDMY(document.getElementById('moveDate').value);
+  if (!iso) return showToast('اكتب التاريخ يوم/شهر/سنة');
+  moveVisit(iso);
+}
+async function moveVisit(day) {
+  const p = db.patients.find(x => x.id === moveId);
+  if (!p || !needOnline()) return;
+  if (day === db.activeDay) return showToast('ده نفس اليوم الحالي');
+  const note = (p.note ? p.note + ' · ' : '') + 'منقول من ' + toDMY(db.activeDay);
+  const { data, error } = await sb.from('visits').update({ day, note }).eq('id', moveId).select('id');
+  if (error) return fail(error);
+  if (!data.length) return showToast('غير مسموح');
+  closeModal('moveModal');
+  showToast('تم نقل الحجز إلى ' + dayLabel(day));
+  await refreshAll();
+}
+
+async function openHistory(i) {
+  const d = db.directory[i];
+  if (!d) return;
+  document.getElementById('histTitle').textContent = 'سجل ' + d.name;
+  const body = document.getElementById('histBody');
+  body.innerHTML = '<div class="empty"><span>جاري التحميل...</span></div>';
+  document.getElementById('histModal').classList.add('open');
+  const { data, error } = await sb.from('visits').select('day, type, fee, paid, status').eq('name', d.name).order('day', { ascending: false }).limit(100);
+  if (error) { body.innerHTML = ''; return fail(error); }
+  body.innerHTML = data.length ? `<div style="overflow-x:auto;"><table class="summary-table"><thead><tr><th>اليوم</th><th>النوع</th><th>المدفوع</th>${isAdmin ? '<th>الحالة</th>' : ''}</tr></thead><tbody>
+    ${data.map(r => `<tr class="rowlink" onclick="closeModal('histModal'); closeModal('directoryModal'); switchSession('${r.day}')"><td>${esc(dayLabel(r.day))}</td><td>${r.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${r.paid} / ${r.fee}</td>${isAdmin ? `<td>${r.status === 'done' ? 'تم' : (r.status === 'inside' ? 'بالداخل' : 'انتظار')}</td>` : ''}</tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty"><span>مفيش زيارات مسجلة</span></div>';
+}
+
+async function openUnpaid() {
+  document.getElementById('unpaidModal').classList.add('open');
+  const body = document.getElementById('unpaidBody');
+  body.innerHTML = '<div class="empty"><span>جاري التحميل...</span></div>';
+  const { data, error } = await sb.from('unpaid_visits').select('*').order('day', { ascending: false }).limit(500);
+  if (error) { body.innerHTML = '<div class="empty"><span>شغّل supabase-update-7.sql الأول</span></div>'; return fail(error); }
+  const total = data.reduce((t, r) => t + (r.fee - r.paid), 0);
+  body.innerHTML = data.length ? `<div class="modal-note">${data.length} حالة — إجمالي المتبقي <strong>${total} ج</strong></div>
+    <div style="overflow-x:auto;"><table class="summary-table"><thead><tr><th>المريض</th><th>اليوم</th><th>المتبقي</th><th></th></tr></thead><tbody>
+    ${data.map(r => `<tr><td>${esc(r.name)}${r.phone ? '<br><small dir="ltr">' + esc(r.phone) + '</small>' : ''}</td><td>${esc(dayLabel(r.day))}</td><td>${r.fee - r.paid} ج</td>
+      <td style="white-space:nowrap;"><button class="act-link" onclick="goToDay('${r.day}')">فتح اليوم</button>${r.phone ? `<a class="act-link" target="_blank" rel="noopener" href="https://wa.me/${waNum(r.phone)}">واتساب</a>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty"><span>مفيش متبقيات — كله مدفوع</span></div>';
 }
 
 /* ==================== START ==================== */
@@ -1554,6 +1652,7 @@ function renderDirectory() {
         <div class="dir-name">${esc(d.name)}</div>
         <div class="dir-sub">${esc(d.phone) || 'بدون رقم'} · زيارات: ${d.visitsCount} · آخر زيارة: ${esc(d.lastVisit) || '-'}</div>
       </div>
+      <button class="q-pill" onclick="openHistory(${i})">السجل</button>
       <button class="q-pill" onclick="bookFromDirectory(${i})">حجز</button>
       ${isAdmin ? `<button class="q-pill danger" onclick="deleteFromDirectory(${i})">حذف</button>` : ''}
     </div>`).join('') : '<div class="empty"><span>لا يوجد مرضى مطابقون</span></div>';
