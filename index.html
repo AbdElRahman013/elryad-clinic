@@ -478,6 +478,8 @@
       <button class="btn-outline" onclick="refreshAll(); showToast('تم التحديث');">تحديث البيانات</button>
       <button class="btn-outline" onclick="doLogout()">تسجيل الخروج</button>
       <button class="btn-outline" onclick="closeModal('toolsModal'); setTimeout(() => window.print(), 250);">طباعة قائمة اليوم</button>
+      <button class="btn-outline admin-only" onclick="closeDay()">إلغاء يوم العيادة ده (الدكتور مش هيحضر)</button>
+      <button class="btn-outline admin-only" onclick="reopenDay()">إعادة فتح يوم ملغي</button>
       <button class="btn-outline admin-only" onclick="moveDay()">نقل حجوزات اليوم لتاريخ آخر</button>
       <button class="btn-outline admin-only" onclick="openAudit()">سجل التعديلات المالية</button>
       <button class="btn-outline" onclick="closeModal('toolsModal'); document.getElementById('newPass').value=''; document.getElementById('passModal').classList.add('open');">تغيير كلمة السر</button>
@@ -502,7 +504,7 @@ let me = null;
 let channel = null;
 let refreshTimer = null;
 let saving = false;
-let db = { clinicTitle: CONFIG.CLINIC_TITLE, activeDay: null, days: [], patients: [], directory: [] };
+let db = { clinicTitle: CONFIG.CLINIC_TITLE, activeDay: null, days: [], patients: [], directory: [], closed: new Set() };
 let currentFilter = 'all';
 let searchQuery = '';
 let editingId = null;
@@ -612,9 +614,13 @@ async function loadDirectory() {
   if (error) throw error;
   db.directory = data.map(mapPatient);
 }
+async function loadClosed() {
+  const { data, error } = await sb.from('closed_days').select('day');
+  db.closed = new Set(error ? [] : data.map(r => r.day)); // tolerant: works even before update 8 is run
+}
 async function refreshAll() {
   try {
-    await Promise.all([loadDays(), loadPatients(), loadDirectory()]);
+    await Promise.all([loadDays(), loadPatients(), loadDirectory(), loadClosed()]);
     render();
   } catch (e) { fail(e); }
 }
@@ -626,10 +632,10 @@ function scheduleRefresh(kind) {
     if (!me) return;
     const kinds = pendingKinds; pendingKinds = new Set();
     try {
-      if (kinds.has('all')) { await Promise.all([loadDays(), loadPatients(), loadDirectory()]); }
+      if (kinds.has('all')) { await Promise.all([loadDays(), loadPatients(), loadDirectory(), loadClosed()]); }
       else {
         const jobs = [];
-        if (kinds.has('visits')) jobs.push(loadDays(), loadPatients());
+        if (kinds.has('visits')) jobs.push(loadDays(), loadPatients(), loadClosed());
         if (kinds.has('dir')) jobs.push(loadDirectory());
         await Promise.all(jobs);
       }
@@ -1266,12 +1272,41 @@ async function moveDay() {
   const iso = parseDMY(v);
   if (!iso) return showToast('تاريخ غير صحيح');
   if (iso === db.activeDay) return;
-  if (!confirm('نقل ' + db.patients.length + ' حجز من ' + dayLabel(db.activeDay) + ' إلى ' + dayLabel(iso) + '؟')) return;
-  const { error } = await sb.from('visits').update({ day: iso }).eq('day', db.activeDay);
+  if (!confirm('نقل ' + db.patients.length + ' حجز من ' + dayLabel(db.activeDay) + ' إلى ' + dayLabel(iso) + '؟\nواليوم القديم هيتلغي ويختفي من القايمة.')) return;
+  const old = db.activeDay;
+  const { error } = await sb.from('visits').update({ day: iso }).eq('day', old);
   if (error) return fail(error);
+  await sb.from('closed_days').upsert({ day: old, reason: 'نقل إلى ' + iso });
+  db.closed.add(old);
   closeModal('toolsModal');
   await switchSession(iso);
-  showToast('تم نقل الحجوزات');
+  showToast('تم نقل الحجوزات وإلغاء اليوم القديم');
+}
+
+async function closeDay() {
+  if (!isAdmin || !needOnline()) return;
+  if (db.patients.length) return showToast('اليوم فيه حجوزات — انقلها لتاريخ تاني الأول');
+  if (!confirm('إلغاء يوم ' + dayLabel(db.activeDay) + ' (الدكتور مش هيحضر)؟ هيختفي من القايمة.')) return;
+  const { error } = await sb.from('closed_days').upsert({ day: db.activeDay, reason: '' });
+  if (error) return fail(error);
+  db.closed.add(db.activeDay);
+  closeModal('toolsModal');
+  await switchSession(getNextClinicDates()[0].id);
+  showToast('تم إلغاء اليوم');
+}
+
+async function reopenDay() {
+  if (!isAdmin || !needOnline()) return;
+  const v = prompt('إعادة فتح يوم عيادة ملغي — اكتب التاريخ (يوم/شهر/سنة):', '');
+  if (!v) return;
+  const iso = parseDMY(v);
+  if (!iso) return showToast('تاريخ غير صحيح');
+  const { error } = await sb.from('closed_days').delete().eq('day', iso);
+  if (error) return fail(error);
+  db.closed.delete(iso);
+  closeModal('toolsModal');
+  await switchSession(iso);
+  showToast('تم إعادة فتح اليوم');
 }
 
 async function openAudit() {
@@ -1407,7 +1442,7 @@ function getNextClinicDates() {
       const dayName = day === 6 ? 'السبت' : 'الأربعاء';
       const iso = localISO(d);
       const label = `${dayName} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
-      results.push({ id: iso, label });
+      if (!(db.closed && db.closed.has(iso))) results.push({ id: iso, label });
     }
     d.setDate(d.getDate() + 1);
   }
