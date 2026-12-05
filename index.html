@@ -212,6 +212,41 @@
       .list { display: block; } .card { break-inside: avoid; margin-bottom: 6px; box-shadow: none; }
       .sec-head { margin-top: 10px; }
     }
+  
+    body { padding-bottom: 150px; }
+    .day-bar { gap: 8px; }
+    .day-select { flex: 1; max-width: none; text-align: center; font-size: 15px; }
+    .step-btn, .new-day-btn { background: #fff; border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 8px 11px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; min-height: 38px; }
+    .new-day-btn { background: var(--ink); color: #fff; border-color: var(--ink); }
+    body.is-admin .rec-only { display: none !important; }
+    .card { cursor: pointer; padding: 12px 14px; }
+    .card:active { background: #f4f7fa; }
+    .badge.paid { background: #e7f4ec; color: var(--green); font-weight: 600; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--border); display: flex; padding: 4px var(--pad) calc(4px + env(safe-area-inset-bottom, 0px)); z-index: 60; }
+    .nav-item { flex: 1; background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 7px 0; min-height: 52px; cursor: pointer; }
+    .nav-item svg { width: 22px; height: 22px; stroke: currentColor; fill: currentColor; fill-opacity: 0; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-item.active { color: var(--primary); }
+    .fab { position: fixed; left: max(16px, var(--pad)); bottom: calc(74px + env(safe-area-inset-bottom, 0px)); background: var(--primary); color: #fff; border: none; border-radius: 28px; padding: 14px 22px; font-weight: 700; font-size: 15px; box-shadow: 0 6px 18px rgba(15,110,122,.35); cursor: pointer; z-index: 61; }
+    .menu { display: flex; flex-direction: column; }
+    .menu-title { font-size: 12px; font-weight: 700; color: var(--muted); padding: 14px 4px 6px; }
+    .menu-btn { display: flex; justify-content: space-between; align-items: center; background: #fff; border: none; border-bottom: 1px solid var(--border); padding: 14px 4px; font-size: 15px; font-weight: 500; color: var(--text); cursor: pointer; text-align: right; }
+    .menu-btn i { font-style: normal; color: var(--muted); font-size: 18px; }
+    .menu-btn.danger { color: var(--red); }
+    .kv-list { margin-bottom: 14px; }
+    .kv { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #edf0f4; font-size: 14px; }
+    .kv span { color: var(--muted); } .kv b { font-weight: 600; text-align: left; }
+    .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sheet-btn { background: #fff; border: 1px solid #c8d1da; color: var(--ink); border-radius: 10px; padding: 12px 8px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; }
+    .sheet-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .sheet-btn.danger { color: var(--red); border-color: #efc4be; }
+    .sheet-btn.full { grid-column: 1 / -1; }
+    @media print { .bottom-nav, .fab, .step-btn { display: none !important; } }
+  
+    .day-bar { flex-wrap: nowrap; overflow: hidden; }
+    .day-select { min-width: 0; width: 100%; text-overflow: ellipsis; padding: 8px 6px; font-size: 14px; }
+    .step-btn { font-size: 20px; line-height: 1; padding: 6px 13px; }
+    .new-day-btn { padding: 8px 12px; }
+    html, body { overflow-x: hidden; }
   </style>
 </head>
 <body>
@@ -238,12 +273,7 @@
       <input type="text" class="clinic-title" id="clinicTitleInput" readonly />
       <div class="role-badge" id="roleBadge" onclick="doLogout()">...</div>
     </div>
-    <div class="header-actions">
-      <span class="icon-btn conn" id="connDot">جاري الاتصال</span>
-      <button class="icon-btn" onclick="openDirectoryModal()">سجل المرضى</button>
-      <button class="icon-btn" onclick="openUnpaid()">المتبقيات</button>
-      <button class="icon-btn admin-only" onclick="openReports()">التقارير</button>
-    </div>
+    <div class="header-actions"><span class="icon-btn conn" id="connDot">جاري الاتصال</span></div>
   </div>
 </div>
 
@@ -251,11 +281,10 @@
 <div id="offlineBanner" class="banner off" style="display:none;">لا يوجد اتصال بالإنترنت — التغييرات لن تُحفظ لحد ما يرجع</div>
 <div id="backupBanner" class="banner warn admin-only" style="display:none;"></div>
 <div class="day-bar">
-  <div class="day-select-wrap">
-    <span class="day-lbl">يوم العيادة</span>
-    <select class="day-select" id="daySelector" onchange="switchSession(this.value)"></select>
-  </div>
-  <button class="new-day-btn" onclick="openNewSessionModal()">يوم آخر</button>
+  <button class="step-btn" onclick="stepDay(-1)" aria-label="اليوم السابق">›</button>
+  <select class="day-select" id="daySelector" onchange="switchSession(this.value)"></select>
+  <button class="step-btn" onclick="stepDay(1)" aria-label="اليوم التالي">‹</button>
+  <button class="new-day-btn" onclick="openFinishDayModal()">الملخص</button>
 </div>
 
 <div class="stats-bar">
@@ -277,18 +306,21 @@
     <button class="chip admin-only" onclick="setFilter('done', this)">تم الكشف</button>
     <button class="chip admin-only" onclick="setFilter('novision', this)">بدون قياس نظر</button>
     <button class="chip" onclick="setFilter('unpaid', this)">عليهم متبقي</button>
-    <button class="chip" onclick="setFilter('exam', this)">كشوفات</button>
-    <button class="chip" onclick="setFilter('consult', this)">استشارات</button>
+    <button class="chip rec-only" onclick="setFilter('exam', this)">كشوفات</button>
+    <button class="chip rec-only" onclick="setFilter('consult', this)">استشارات</button>
   </div>
 </div>
 
 <div class="list" id="patientList"></div>
 
-<div class="bottom-bar">
-  <button class="btn-add" onclick="openPatientModal(null)">حجز جديد</button>
-  <button class="btn-finish" onclick="openFinishDayModal()">إنهاء اليوم</button>
-  <button class="btn-menu" onclick="openToolsModal()">⋮</button>
-</div>
+<button class="fab" onclick="openPatientModal(null)">+ حجز جديد</button>
+<nav class="bottom-nav">
+  <button class="nav-item active" data-nav="today" onclick="navTo('today')"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>اليوم</button>
+  <button class="nav-item" data-nav="patients" onclick="navTo('patients')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 5.2a3.3 3.3 0 0 1 0 5.6M18 14.4c2 .7 3.5 2.4 3.5 5.6"/></svg>المرضى</button>
+  <button class="nav-item" data-nav="unpaid" onclick="navTo('unpaid')"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>المتبقيات</button>
+  <button class="nav-item admin-only" data-nav="reports" onclick="navTo('reports')"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>التقارير</button>
+  <button class="nav-item" data-nav="more" onclick="navTo('more')"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>المزيد</button>
+</nav>
 
 <!-- Add / Edit Patient Modal -->
 <div class="modal-backdrop" id="patientModal" onclick="closeModalOnBg(event, 'patientModal')">
@@ -474,20 +506,29 @@
       <h3 class="modal-title">الإعدادات</h3>
       <button class="close-btn" onclick="closeModal('toolsModal')">إغلاق</button>
     </div>
-    <div id="adminToolsSection" style="display:flex; flex-direction:column; gap:9px;">
-      <button class="btn-outline" onclick="refreshAll(); showToast('تم التحديث');">تحديث البيانات</button>
-      <button class="btn-outline" onclick="doLogout()">تسجيل الخروج</button>
-      <button class="btn-outline" onclick="closeModal('toolsModal'); setTimeout(() => window.print(), 250);">طباعة قائمة اليوم</button>
-      <button class="btn-outline admin-only" onclick="closeDay()">إلغاء يوم العيادة ده (الدكتور مش هيحضر)</button>
-      <button class="btn-outline admin-only" onclick="reopenDay()">إعادة فتح يوم ملغي</button>
-      <button class="btn-outline admin-only" onclick="moveDay()">نقل حجوزات اليوم لتاريخ آخر</button>
-      <button class="btn-outline admin-only" onclick="openAudit()">سجل التعديلات المالية</button>
-      <button class="btn-outline" onclick="closeModal('toolsModal'); document.getElementById('newPass').value=''; document.getElementById('passModal').classList.add('open');">تغيير كلمة السر</button>
-      <button class="btn-outline admin-only" onclick="exportFullBackup()">نسخة احتياطية كاملة (إكسيل)</button>
-      <button class="btn-outline admin-only" onclick="openImportModal()">استيراد مرضى من ملاحظات</button>
-      <button class="btn-danger" id="clearDayBtn" style="display:none;" onclick="clearCurrentSession()">تفريغ قائمة اليوم (مدير)</button>
+    <div id="adminToolsSection" class="menu">
+      <div class="menu-title">اليوم الحالي</div>
+      <button class="menu-btn" onclick="closeModal('toolsModal'); openNewSessionModal()">فتح يوم آخر<i>›</i></button>
+      <button class="menu-btn" onclick="closeModal('toolsModal'); setTimeout(() => window.print(), 250);">طباعة قائمة اليوم<i>›</i></button>
+      <button class="menu-btn admin-only" onclick="moveDay()">نقل كل حجوزات اليوم لتاريخ آخر<i>›</i></button>
+      <button class="menu-btn admin-only" onclick="closeDay()">إلغاء يوم العيادة (الدكتور مش هيحضر)<i>›</i></button>
+      <button class="menu-btn admin-only" onclick="reopenDay()">إعادة فتح يوم ملغي<i>›</i></button>
+      <button class="menu-btn danger" id="clearDayBtn" style="display:none;" onclick="clearCurrentSession()">تفريغ قائمة اليوم<i>›</i></button>
+      <div class="menu-title admin-only">البيانات</div>
+      <button class="menu-btn admin-only" onclick="openImportModal()">استيراد مرضى من ملاحظات<i>›</i></button>
+      <button class="menu-btn admin-only" onclick="openAudit()">سجل التعديلات المالية<i>›</i></button>
+      <button class="menu-btn admin-only" onclick="exportFullBackup()">نسخة احتياطية كاملة (إكسيل)<i>›</i></button>
+      <div class="menu-title">الحساب</div>
+      <button class="menu-btn" onclick="refreshAll(); closeModal('toolsModal'); showToast('تم التحديث');">تحديث البيانات<i>›</i></button>
+      <button class="menu-btn" onclick="closeModal('toolsModal'); document.getElementById('newPass').value=''; document.getElementById('passModal').classList.add('open');">تغيير كلمة السر<i>›</i></button>
+      <button class="menu-btn" onclick="doLogout()">تسجيل الخروج<i>›</i></button>
     </div>
   </div>
+</div>
+
+<div class="modal-backdrop" id="visitSheet" onclick="closeModalOnBg(event, 'visitSheet')">
+  <div class="modal"><div class="modal-header"><h3 class="modal-title" id="sheetTitle"></h3><button class="close-btn" onclick="closeModal('visitSheet')">إغلاق</button></div>
+    <div id="sheetBody"></div></div>
 </div>
 
 <script>
@@ -889,14 +930,11 @@ async function cycleStatus(id) {
 
 /* ==================== RENDER ==================== */
 function turnNo(list, p) { return list.filter(q => (q.type === 'consult') === (p.type === 'consult')).indexOf(p) + 1; }
+function turnNo(list, p) { return list.filter(q => (q.type === 'consult') === (p.type === 'consult')).indexOf(p) + 1; }
 function renderList() {
   const sess = getCurrentSession();
   const container = document.getElementById('patientList');
-  const statusLabels = {
-    waiting: { text: 'في الانتظار', cls: '' },
-    inside: { text: 'عند الدكتور', cls: 'inside' },
-    done: { text: 'تم الكشف', cls: 'done' }
-  };
+  const statusLabels = { waiting: { text: 'في الانتظار', cls: '' }, inside: { text: 'عند الدكتور', cls: 'inside' }, done: { text: 'تم الكشف', cls: 'done' } };
   const turn = {}; let ce = 0, cc = 0;
   sess.patients.forEach(p => { turn[p.id] = p.type === 'consult' ? ++cc : ++ce; });
   const filtered = sess.patients.filter(p => {
@@ -915,42 +953,30 @@ function renderList() {
     return true;
   });
   if (!filtered.length) {
-    container.innerHTML = `<div class="empty"><strong>${esc(sess.label)}</strong><span>${sess.patients.length ? 'لا توجد نتائج مطابقة' : 'لا توجد حجوزات بعد — اضغط "حجز جديد" لإضافة أول حالة'}</span></div>`;
+    container.innerHTML = `<div class="empty"><strong>${esc(sess.label)}</strong><span>${sess.patients.length ? 'لا توجد نتائج مطابقة' : 'لا توجد حجوزات بعد — اضغط "+ حجز جديد" لإضافة أول حالة'}</span></div>`;
     return;
   }
   const card = p => {
     const st = statusLabels[p.status] || statusLabels.waiting;
     const cardCls = !isAdmin ? 'card' : (p.status === 'inside' ? 'card status-inside' : (p.status === 'done' ? 'card status-done' : 'card'));
-    const rest = p.fee - p.paid;
-    const isC = p.type === 'consult';
+    const rest = p.fee - p.paid, isC = p.type === 'consult';
     return `
-      <div class="${cardCls}">
+      <div class="${cardCls}" onclick="openSheet('${p.id}')">
         <div class="card-top">
-          <div class="patient-info" onclick="openPatientModal('${p.id}')">
+          <div class="patient-info">
             <div class="num-badge ${isC ? 'consult' : ''}">${turn[p.id]}</div>
             <div style="min-width:0;">
               <div class="pt-name">${esc(p.name)}</div>
               ${p.phone ? `<div class="pt-phone">${esc(p.phone)}</div>` : ''}
             </div>
           </div>
-          ${isAdmin ? `<button class="status-btn ${st.cls}" onclick="cycleStatus('${p.id}')">${st.text}</button>` : ''}
+          ${isAdmin ? `<button class="status-btn ${st.cls}" onclick="event.stopPropagation(); cycleStatus('${p.id}')">${st.text}</button>` : ''}
         </div>
         <div class="meta-row">
           <span class="badge ${isC ? 'badge-type-consult' : 'badge-type-exam'}">${isC ? 'استشارة' : 'كشف'}</span>
-          ${p.fee > 0 ? `<span class="badge badge-fee">${p.paid} / ${p.fee} ج</span>` : `<span class="badge">بدون مبلغ</span>`}
-          ${p.paid - p.paid2 > 0 ? `<span class="badge">${esc(p.payMethod || 'كاش')}</span>` : ''}
-          ${p.paid2 > 0 ? `<span class="badge">دفعة ثانية ${p.paid2} · ${esc(p.payMethod2)}</span>` : ''}
-          ${p.lastExam ? `<span class="badge">كشف سابق ${toDMY(p.lastExam)} (منذ ${daysBetween(p.lastExam, db.activeDay)} يوم)</span>` : ''}
+          ${p.fee > 0 ? (rest > 0 ? `<button class="due-btn" onclick="event.stopPropagation(); collectRemaining('${p.id}')">متبقي ${rest} ج</button>` : `<span class="badge paid">مدفوع ${p.fee} ج</span>`) : `<span class="badge">بدون مبلغ</span>`}
           ${p.note ? `<span class="badge badge-note">${esc(p.note)}</span>` : ''}
-        </div>
-        <div class="action-row">
-          ${isAdmin ? `<button class="vis-btn ${p.vision ? 'on' : ''}" onclick="toggleVision('${p.id}')">${p.vision ? 'تم قياس النظر' : 'قياس النظر: لم يتم'}</button>` : ''}
-          ${rest > 0 ? `<button class="due-btn" onclick="collectRemaining('${p.id}')">تحصيل المتبقي ${rest} ج</button>` : ''}
-          <span class="grow"></span>
-          ${p.phone ? `<a class="act-link" href="tel:${esc(p.phone)}">اتصال</a><a class="act-link" target="_blank" rel="noopener" href="https://wa.me/${waNum(p.phone)}">واتساب</a>` : ''}
-          <button class="act-link" onclick="openPatientModal('${p.id}')">تعديل</button>
-          <button class="act-link" onclick="openMove('${p.id}')">نقل</button>
-          <button class="act-link danger" onclick="editingId='${p.id}'; deletePatient()">${isAdmin ? 'حذف' : 'إلغاء الحجز'}</button>
+          ${isAdmin ? `<button class="vis-btn ${p.vision ? 'on' : ''}" onclick="event.stopPropagation(); toggleVision('${p.id}')">${p.vision ? 'تم قياس النظر' : 'النظر: لم يتم'}</button>` : ''}
         </div>
       </div>`;
   };
@@ -1397,6 +1423,54 @@ async function openUnpaid() {
     ${data.map(r => `<tr><td>${esc(r.name)}${r.phone ? '<br><small dir="ltr">' + esc(r.phone) + '</small>' : ''}</td><td>${esc(dayLabel(r.day))}</td><td>${r.fee - r.paid} ج</td>
       <td style="white-space:nowrap;"><button class="act-link" onclick="goToDay('${r.day}')">فتح اليوم</button>${r.phone ? `<a class="act-link" target="_blank" rel="noopener" href="https://wa.me/${waNum(r.phone)}">واتساب</a>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty"><span>مفيش متبقيات — كله مدفوع</span></div>';
+}
+
+
+/* ==================== NAVIGATION + DETAILS SHEET ==================== */
+function setNav(n) { document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === n)); }
+function navTo(n) {
+  setNav(n);
+  if (n === 'today') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  ({ patients: openDirectoryModal, unpaid: openUnpaid, reports: openReports, more: openToolsModal })[n]();
+}
+const _closeModal = closeModal;
+window.closeModal = function (id) { _closeModal(id); setNav('today'); };
+
+function stepDay(dir) {
+  const keys = [...document.querySelectorAll('#daySelector option')].map(o => o.value).sort();
+  const i = keys.indexOf(db.activeDay);
+  const t = keys[i + dir];
+  if (t) switchSession(t); else showToast(dir > 0 ? 'ده آخر يوم متاح' : 'ده أول يوم');
+}
+
+function openSheet(id) {
+  const p = db.patients.find(x => x.id === id);
+  if (!p) return;
+  const rest = p.fee - p.paid, isC = p.type === 'consult';
+  const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  const btn = (label, fn, cls) => `<button class="sheet-btn ${cls || ''}" onclick="${fn}">${label}</button>`;
+  const go = fn => `closeModal('visitSheet'); ${fn}`;
+  document.getElementById('sheetTitle').textContent = p.name;
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="kv-list">
+      ${row('النوع', (isC ? 'استشارة' : 'كشف') + ' رقم ' + turnNo(db.patients, p))}
+      ${row('التليفون', p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '—')}
+      ${row('المبلغ', p.fee > 0 ? `${p.paid} / ${p.fee} ج` : 'بدون مبلغ')}
+      ${p.paid > 0 ? row('طريقة الدفع', esc(p.payMethod || 'كاش') + (p.paid2 > 0 ? ` + دفعة ثانية ${p.paid2} ج (${esc(p.payMethod2)})` : '')) : ''}
+      ${p.lastExam ? row('الكشف السابق', toDMY(p.lastExam) + ' (منذ ' + daysBetween(p.lastExam, db.activeDay) + ' يوم)') : ''}
+      ${p.note ? row('ملاحظات', esc(p.note)) : ''}
+      ${isAdmin ? row('الحالة', { waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]) + row('قياس النظر', p.vision ? 'تم' : 'لم يتم') : ''}
+    </div>
+    <div class="sheet-actions">
+      ${rest > 0 ? btn('تحصيل المتبقي ' + rest + ' ج', go(`collectRemaining('${id}')`), 'primary full') : ''}
+      ${btn('تعديل البيانات', go(`openPatientModal('${id}')`))}
+      ${btn('نقل لموعد تاني', go(`openMove('${id}')`))}
+      ${p.phone ? btn('اتصال', `location.href='tel:${esc(p.phone)}'`) + `<a class="sheet-btn" target="_blank" rel="noopener" href="https://wa.me/${waNum(p.phone)}">واتساب</a>` : ''}
+      ${isAdmin ? btn(p.vision ? 'إلغاء علامة قياس النظر' : 'تم قياس النظر', `Promise.resolve(toggleVision('${id}')).then(() => openSheet('${id}'))`) : ''}
+      ${isAdmin ? btn('تغيير الحالة', `Promise.resolve(cycleStatus('${id}')).then(() => openSheet('${id}'))`) : ''}
+      ${btn(isAdmin ? 'حذف الحجز' : 'إلغاء الحجز', go(`editingId='${id}'; deletePatient()`), 'danger full')}
+    </div>`;
+  document.getElementById('visitSheet').classList.add('open');
 }
 
 /* ==================== START ==================== */
