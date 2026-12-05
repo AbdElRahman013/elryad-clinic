@@ -247,6 +247,11 @@
     .step-btn { font-size: 20px; line-height: 1; padding: 6px 13px; }
     .new-day-btn { padding: 8px 12px; }
     html, body { overflow-x: hidden; }
+  
+    .banner.ok { background: #e7f4ec; color: var(--green); }
+    .banner.lock { background: #eef1f5; color: var(--ink); border-bottom: 1px solid var(--border); }
+    body.day-locked .fab { display: none; }
+    body.day-locked .status-btn, body.day-locked .vis-btn { pointer-events: none; opacity: .55; }
   </style>
 </head>
 <body>
@@ -280,6 +285,8 @@
 <!-- Clinic Day Selector (Saturday / Wednesday) -->
 <div id="offlineBanner" class="banner off" style="display:none;">لا يوجد اتصال بالإنترنت — التغييرات لن تُحفظ لحد ما يرجع</div>
 <div id="backupBanner" class="banner warn admin-only" style="display:none;"></div>
+<div id="finishBanner" class="banner ok admin-only" style="display:none;"></div>
+<div id="lockBanner" class="banner lock" style="display:none;"></div>
 <div class="day-bar">
   <button class="step-btn" onclick="stepDay(-1)" aria-label="اليوم السابق">›</button>
   <select class="day-select" id="daySelector" onchange="switchSession(this.value)"></select>
@@ -545,7 +552,7 @@ let me = null;
 let channel = null;
 let refreshTimer = null;
 let saving = false;
-let db = { clinicTitle: CONFIG.CLINIC_TITLE, activeDay: null, days: [], patients: [], directory: [], closed: new Set() };
+let db = { clinicTitle: CONFIG.CLINIC_TITLE, activeDay: null, days: [], patients: [], directory: [], closed: new Set(), finished: new Set() };
 let currentFilter = 'all';
 let searchQuery = '';
 let editingId = null;
@@ -655,13 +662,17 @@ async function loadDirectory() {
   if (error) throw error;
   db.directory = data.map(mapPatient);
 }
+async function loadFinished() {
+  const { data, error } = await sb.from('finished_days').select('day');
+  db.finished = new Set(error ? [] : data.map(r => r.day));
+}
 async function loadClosed() {
   const { data, error } = await sb.from('closed_days').select('day');
   db.closed = new Set(error ? [] : data.map(r => r.day)); // tolerant: works even before update 8 is run
 }
 async function refreshAll() {
   try {
-    await Promise.all([loadDays(), loadPatients(), loadDirectory(), loadClosed()]);
+    await Promise.all([loadDays(), loadPatients(), loadDirectory(), loadClosed(), loadFinished()]);
     render();
   } catch (e) { fail(e); }
 }
@@ -673,10 +684,10 @@ function scheduleRefresh(kind) {
     if (!me) return;
     const kinds = pendingKinds; pendingKinds = new Set();
     try {
-      if (kinds.has('all')) { await Promise.all([loadDays(), loadPatients(), loadDirectory(), loadClosed()]); }
+      if (kinds.has('all')) { await Promise.all([loadDays(), loadPatients(), loadDirectory(), loadClosed(), loadFinished()]); }
       else {
         const jobs = [];
-        if (kinds.has('visits')) jobs.push(loadDays(), loadPatients(), loadClosed());
+        if (kinds.has('visits')) jobs.push(loadDays(), loadPatients(), loadClosed(), loadFinished());
         if (kinds.has('dir')) jobs.push(loadDirectory());
         await Promise.all(jobs);
       }
@@ -735,7 +746,7 @@ function renderDaySelector() {
     const [y, mo] = g.split('-');
     const total = groups[g].reduce((t, k) => t + map.get(k), 0);
     return `<optgroup label="${MONTHS_AR[+mo - 1]} ${y} — ${total} حالة">` +
-      groups[g].map(k => `<option value="${k}" ${k === db.activeDay ? 'selected' : ''}>${esc(dayLabel(k))} (${map.get(k)})</option>`).join('') + '</optgroup>';
+      groups[g].map(k => `<option value="${k}" ${k === db.activeDay ? 'selected' : ''}>${esc(dayLabel(k))} (${map.get(k)})${db.finished.has(k) ? ' — منتهي' : ''}</option>`).join('') + '</optgroup>';
   }).join('');
 }
 
@@ -993,6 +1004,7 @@ function renderList() {
 
 function render() {
   const sess = getCurrentSession();
+  updateDayState();
   document.getElementById('clinicTitleInput').value = db.clinicTitle;
   renderDaySelector();
   document.getElementById('stat-total').textContent = sess.patients.length;
@@ -1463,15 +1475,58 @@ function openSheet(id) {
     </div>
     <div class="sheet-actions">
       ${rest > 0 ? btn('تحصيل المتبقي ' + rest + ' ج', go(`collectRemaining('${id}')`), 'primary full') : ''}
-      ${btn('تعديل البيانات', go(`openPatientModal('${id}')`))}
-      ${btn('نقل لموعد تاني', go(`openMove('${id}')`))}
+      ${isLocked() ? '' : btn('تعديل البيانات', go(`openPatientModal('${id}')`))}
+      ${isLocked() ? '' : btn('نقل لموعد تاني', go(`openMove('${id}')`))}
       ${p.phone ? btn('اتصال', `location.href='tel:${esc(p.phone)}'`) + `<a class="sheet-btn" target="_blank" rel="noopener" href="https://wa.me/${waNum(p.phone)}">واتساب</a>` : ''}
-      ${isAdmin ? btn(p.vision ? 'إلغاء علامة قياس النظر' : 'تم قياس النظر', `Promise.resolve(toggleVision('${id}')).then(() => openSheet('${id}'))`) : ''}
-      ${isAdmin ? btn('تغيير الحالة', `Promise.resolve(cycleStatus('${id}')).then(() => openSheet('${id}'))`) : ''}
-      ${btn(isAdmin ? 'حذف الحجز' : 'إلغاء الحجز', go(`editingId='${id}'; deletePatient()`), 'danger full')}
+      ${isAdmin && !isLocked() ? btn(p.vision ? 'إلغاء علامة قياس النظر' : 'تم قياس النظر', `Promise.resolve(toggleVision('${id}')).then(() => openSheet('${id}'))`) : ''}
+      ${isAdmin && !isLocked() ? btn('تغيير الحالة', `Promise.resolve(cycleStatus('${id}')).then(() => openSheet('${id}'))`) : ''}
+      ${isLocked() ? '' : btn(isAdmin ? 'حذف الحجز' : 'إلغاء الحجز', go(`editingId='${id}'; deletePatient()`), 'danger full')}
     </div>`;
   document.getElementById('visitSheet').classList.add('open');
 }
+
+
+/* ==================== FINISH / LOCK DAY ==================== */
+function isLocked() { return db.finished.has(db.activeDay); }
+function updateDayState() {
+  const locked = isLocked();
+  document.body.classList.toggle('day-locked', locked);
+  const lb = document.getElementById('lockBanner'), fb = document.getElementById('finishBanner');
+  lb.style.display = locked ? 'block' : 'none';
+  if (locked) lb.innerHTML = 'اليوم منتهي ومقفول للتعديل (تحصيل المتبقي متاح).' + (isAdmin ? ' <button class="link-btn" onclick="reopenFinished()">إعادة فتح اليوم</button>' : '');
+  const all = db.patients.length > 0 && db.patients.every(p => p.status === 'done');
+  const show = isAdmin && !locked && all;
+  fb.style.display = show ? 'block' : 'none';
+  if (show) fb.innerHTML = 'كل الحالات اتكشفت. <button class="link-btn" onclick="finishDay()">إنهاء اليوم</button>';
+}
+async function finishDay() {
+  if (!isAdmin || !needOnline()) return;
+  const pend = db.patients.filter(p => p.status !== 'done').length;
+  const due = db.patients.reduce((t, p) => t + (p.fee - p.paid), 0);
+  let msg = 'إنهاء ' + dayLabel(db.activeDay) + ' وقفله؟ مش هينفع حد يعدّل فيه بعد كده إلا لما تعيد فتحه.';
+  if (due > 0) msg = 'فيه متبقي ' + due + ' ج لسه ماتحصّلش (هيفضل يتحصّل من "المتبقيات").\n' + msg;
+  if (pend) msg = 'لسه ' + pend + ' حالة ماتكشفتش.\n' + msg;
+  if (!confirm(msg)) return;
+  const { error } = await sb.from('finished_days').upsert({ day: db.activeDay });
+  if (error) return fail(error);
+  db.finished.add(db.activeDay);
+  closeModal('finishModal');
+  render();
+  showToast('تم إنهاء اليوم');
+  openFinishDayModal();
+}
+async function reopenFinished() {
+  if (!isAdmin || !needOnline() || !confirm('إعادة فتح ' + dayLabel(db.activeDay) + ' للتعديل؟')) return;
+  const { error } = await sb.from('finished_days').delete().eq('day', db.activeDay);
+  if (error) return fail(error);
+  db.finished.delete(db.activeDay);
+  render();
+  showToast('تم إعادة فتح اليوم');
+}
+function lockedMsg() { if (!isLocked()) return false; showToast('اليوم منتهي — مقفول للتعديل'); return true; }
+['openPatientModal', 'cycleStatus', 'toggleVision', 'openMove', 'deletePatient', 'savePatient', 'moveVisit'].forEach(n => {
+  const f = window[n]; window[n] = function () { return lockedMsg() ? undefined : f.apply(this, arguments); };
+});
 
 /* ==================== START ==================== */
 (async function init() {
@@ -1746,7 +1801,7 @@ function openFinishDayModal() {
       <thead><tr><th>#</th><th>الاسم</th><th>النوع</th><th>الكلي</th><th>المدفوع</th><th>المتبقي</th>${isAdmin ? '<th>الحالة</th>' : ''}</tr></thead>
       <tbody>${P.map((p, i) => `<tr><td>${turnNo(P, p)}</td><td>${esc(p.name)}${p.note ? ` <small style="color:var(--red)">(${esc(p.note)})</small>` : ''}</td>
         <td>${p.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${p.fee}</td><td>${p.paid}</td><td>${p.fee - p.paid}</td>${isAdmin ? `<td>${stTxt(p)}</td>` : ''}</tr>`).join('')}</tbody>
-    </table></div>`;
+    </table></div>${isAdmin && !isLocked() && P.length ? `<button class="btn-save" style="margin-top:12px;" onclick="finishDay()">إنهاء اليوم وقفله</button>` : ''}`;
   document.getElementById('finishModal').classList.add('open');
 }
 
