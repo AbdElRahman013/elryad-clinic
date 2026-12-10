@@ -524,6 +524,7 @@
       <div class="menu-title admin-only">البيانات</div>
       <button class="menu-btn admin-only" onclick="openImportModal()">استيراد مرضى من ملاحظات<i>›</i></button>
       <button class="menu-btn admin-only" onclick="openAudit()">سجل التعديلات المالية<i>›</i></button>
+      <button class="menu-btn admin-only" onclick="openStaff()">إدارة الموظفين (إضافة / حذف حساب)<i>›</i></button>
       <button class="menu-btn admin-only" onclick="exportFullBackup()">نسخة احتياطية كاملة (إكسيل)<i>›</i></button>
       <div class="menu-title">الحساب</div>
       <button class="menu-btn" onclick="refreshAll(); closeModal('toolsModal'); showToast('تم التحديث');">تحديث البيانات<i>›</i></button>
@@ -531,6 +532,16 @@
       <button class="menu-btn" onclick="doLogout()">تسجيل الخروج<i>›</i></button>
     </div>
   </div>
+</div>
+
+<div class="modal-backdrop" id="staffModal" onclick="closeModalOnBg(event, 'staffModal')">
+  <div class="modal"><div class="modal-header"><h3 class="modal-title">إدارة الموظفين</h3><button class="close-btn" onclick="closeModal('staffModal')">إغلاق</button></div>
+    <div id="staffList"><div class="empty"><span>جاري التحميل...</span></div></div>
+    <div class="sum-head" style="margin-top:16px;">إضافة حساب استقبال</div>
+    <div class="field-group"><label class="field-label">الاسم</label><input type="text" class="field-input" id="stName" /></div>
+    <div class="field-group"><label class="field-label">الإيميل</label><input type="email" class="field-input" id="stEmail" autocomplete="off" style="direction:ltr; text-align:right;" /></div>
+    <div class="field-group"><label class="field-label">كلمة السر (6 أحرف على الأقل)</label><input type="text" class="field-input" id="stPass" autocomplete="off" style="direction:ltr; text-align:right;" /></div>
+    <button class="btn-save" onclick="staffAdd()">إضافة الحساب</button></div>
 </div>
 
 <div class="modal-backdrop" id="visitSheet" onclick="closeModalOnBg(event, 'visitSheet')">
@@ -1527,6 +1538,60 @@ function lockedMsg() { if (!isLocked()) return false; showToast('اليوم من
 ['openPatientModal', 'cycleStatus', 'toggleVision', 'openMove', 'deletePatient', 'savePatient', 'moveVisit'].forEach(n => {
   const f = window[n]; window[n] = function () { return lockedMsg() ? undefined : f.apply(this, arguments); };
 });
+
+
+/* ==================== STAFF MANAGEMENT (admin, via Edge Function) ==================== */
+async function callStaff(body) {
+  const { data, error } = await sb.functions.invoke('manage-users', { body });
+  if (error) {
+    let m = error.message;
+    try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* keep message */ }
+    throw new Error(/not found|404|Failed to send/i.test(m) ? 'الدالة manage-users مش منشورة على Supabase' : m);
+  }
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
+async function loadStaff() {
+  const box = document.getElementById('staffList');
+  try {
+    const { users } = await callStaff({ action: 'list' });
+    const label = { admin: 'مدير', reception: 'استقبال' };
+    box.innerHTML = users.map(u => `<div class="dir-row">
+      <div class="dir-info"><div class="dir-name">${esc(u.full_name || '—')} <small style="color:var(--muted);">(${label[u.role] || u.role})</small></div>
+      <div class="dir-sub" dir="ltr" style="text-align:right;">${esc(u.email)}</div></div>
+      ${u.role === 'reception' ? `<button class="q-pill" onclick="staffPass('${u.id}')">كلمة سر</button><button class="q-pill danger" onclick="staffDelete('${u.id}', '${esc(u.full_name || u.email).replace(/'/g, '')}')">حذف</button>` : ''}
+    </div>`).join('') || '<div class="empty"><span>مفيش حسابات</span></div>';
+  } catch (e) { box.innerHTML = `<div class="empty"><span>${esc(e.message)}</span></div>`; }
+}
+function openStaff() {
+  if (!isAdmin) return;
+  closeModal('toolsModal');
+  ['stName', 'stEmail', 'stPass'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('staffModal').classList.add('open');
+  loadStaff();
+}
+async function staffAdd() {
+  if (!needOnline()) return;
+  const full_name = document.getElementById('stName').value.trim();
+  const email = document.getElementById('stEmail').value.trim();
+  const password = document.getElementById('stPass').value;
+  if (!email || password.length < 6) return showToast('اكتب الإيميل وكلمة سر 6 أحرف على الأقل');
+  try {
+    await callStaff({ action: 'create', email, password, full_name });
+    showToast('تم إضافة الحساب');
+    ['stName', 'stEmail', 'stPass'].forEach(i => document.getElementById(i).value = '');
+    loadStaff();
+  } catch (e) { showToast(e.message); }
+}
+async function staffDelete(id, name) {
+  if (!needOnline() || !confirm('حذف حساب "' + name + '" نهائياً؟ مش هيقدر يدخل تاني.')) return;
+  try { await callStaff({ action: 'delete', id }); showToast('تم حذف الحساب'); loadStaff(); } catch (e) { showToast(e.message); }
+}
+async function staffPass(id) {
+  const password = prompt('كلمة السر الجديدة (6 أحرف على الأقل):', '');
+  if (!password || !needOnline()) return;
+  try { await callStaff({ action: 'password', id, password }); showToast('تم تغيير كلمة السر'); } catch (e) { showToast(e.message); }
+}
 
 /* ==================== START ==================== */
 (async function init() {
