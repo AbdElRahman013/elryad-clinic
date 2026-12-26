@@ -252,6 +252,30 @@
     .banner.lock { background: #eef1f5; color: var(--ink); border-bottom: 1px solid var(--border); }
     body.day-locked .fab { display: none; }
     body.day-locked .status-btn, body.day-locked .vis-btn { pointer-events: none; opacity: .55; }
+  
+    .hist-card { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; background: #fff; }
+    .hist-head { width: 100%; display: flex; justify-content: space-between; align-items: center; background: #f6f8fa; border: none; padding: 9px 12px; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; }
+    .hist-list { max-height: 168px; overflow-y: auto; }
+    .hist-row { display: grid; grid-template-columns: 84px auto 1fr auto; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid #edf0f4; font-size: 13px; }
+    .hist-row.is-last { background: var(--primary-light); }
+    .hist-date { font-weight: 600; direction: ltr; text-align: right; }
+    .hist-paid { color: var(--muted); text-align: center; }
+    .hist-ago { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .badge-type-custom { background: var(--amber-bg); color: var(--amber); }
+    .act-btn { border: none; border-radius: 8px; padding: 9px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; min-height: 40px; }
+    .act-btn.go { background: #fff; color: var(--blue); border: 1.5px solid var(--blue); }
+    .act-btn.fin { background: var(--green); color: #fff; }
+    .act-group { display: flex; align-items: center; gap: 8px; }
+    .act-mini { background: none; border: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 8px 4px; text-decoration: underline; }
+    .done-tag { color: var(--green); font-weight: 700; font-size: 13px; }
+    .sec-head.now { color: var(--blue); }
+    .card.just-moved { animation: moved 1.1s ease; }
+    @keyframes moved { 0% { box-shadow: 0 0 0 3px rgba(31,95,191,.35); } 100% { box-shadow: 0 1px 2px rgba(16,38,59,.04); } }
+    .toast-undo { background: none; border: none; color: #8fd3d8; font-weight: 700; font-size: 14px; cursor: pointer; margin-inline-start: 10px; text-decoration: underline; }
+    body.day-locked .act-btn, body.day-locked .act-mini { pointer-events: none; opacity: .5; }
+  
+    .stat-sub.mut { color: var(--muted); font-weight: 500; }
+    .sec-sub { font-weight: 500; color: var(--muted); font-size: 12px; }
   </style>
 </head>
 <body>
@@ -295,7 +319,7 @@
 </div>
 
 <div class="stats-bar">
-  <div class="stat-box"><div class="stat-num" style="color:var(--primary)" id="stat-total">0</div><div class="stat-lbl">الحالات</div></div>
+  <div class="stat-box"><div class="stat-num" style="color:var(--primary)" id="stat-total">0</div><div class="stat-lbl" id="stat-lbl-1">الحالات</div></div>
   <div class="stat-box"><div class="stat-num" style="color:var(--amber)" id="stat-waiting">0</div><div class="stat-lbl" id="stat-lbl-2">في الانتظار</div></div>
   <div class="stat-box"><div class="stat-num" style="color:var(--green)" id="stat-done">0</div><div class="stat-lbl" id="stat-lbl-3">تم الكشف</div></div>
   <div class="stat-box"><div class="stat-num" style="color:var(--blue)" id="stat-total-fee">0</div><div class="stat-lbl">المحصّل (ج)<span id="stat-remain" class="stat-sub"></span></div></div>
@@ -338,6 +362,10 @@
     </div>
 
     <div class="history-banner" id="historyBanner"></div>
+    <div class="hist-card" id="ptHistory" style="display:none;">
+      <button type="button" class="hist-head" onclick="toggleHist()"><span>سجل الزيارات (<b id="histCount">0</b>)</span><i id="histArrow">⌄</i></button>
+      <div class="hist-list" id="histList"></div>
+    </div>
 
     <div class="field-group">
       <label class="field-label">اسم المريض</label>
@@ -801,22 +829,55 @@ async function clearCurrentSession() {
 }
 
 /* ==================== PATIENTS ==================== */
-function pickDirectoryPatient(name, phone, lastVisit, lastType) {
+let lastExamAuto = false, pickSeq = 0;
+function toggleHist() {
+  const l = document.getElementById('histList');
+  const open = l.style.display === 'none';
+  l.style.display = open ? 'block' : 'none';
+  document.getElementById('histArrow').textContent = open ? '⌄' : '›';
+}
+function visitKind(r) { return r.type === 'consult' ? ['استشارة', 'badge-type-consult'] : (Number(r.fee) === 200 ? ['كشف', 'badge-type-exam'] : ['مبلغ مخصص', 'badge-type-custom']); }
+function renderPtHistory(rows) {
+  const card = document.getElementById('ptHistory');
+  if (!rows.length) { card.style.display = 'none'; return; }
+  const lastExam = rows.find(r => r.type !== 'consult' && r.day < db.activeDay);
+  document.getElementById('histCount').textContent = rows.length;
+  document.getElementById('histList').innerHTML = rows.map(r => {
+    const [k, cls] = visitKind(r);
+    const d = daysBetween(r.day, db.activeDay);
+    const ago = d === 0 ? 'نفس اليوم' : (d > 0 ? 'منذ ' + d + ' يوم' : 'حجز قادم');
+    return `<div class="hist-row ${r === lastExam ? 'is-last' : ''}">
+      <span class="hist-date">${toDMY(r.day)}</span>
+      <span class="badge ${cls}">${k}</span>
+      <span class="hist-paid">${r.paid > 0 ? r.paid + ' ج' : '—'}</span>
+      <span class="hist-ago">${ago}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('histList').style.display = 'block';
+  document.getElementById('histArrow').textContent = '⌄';
+  card.style.display = 'block';
+}
+
+async function pickDirectoryPatient(name, phone, lastVisit, lastType) {
   document.getElementById('ptName').value = name;
   document.getElementById('ptPhone').value = phone;
   document.getElementById('autocompleteBox').style.display = 'none';
   const banner = document.getElementById('historyBanner');
   banner.style.display = 'none';
+  document.getElementById('ptHistory').style.display = 'none';
   if (!lastVisit) return;
-  const diff = daysBetween(lastVisit, db.activeDay);
   banner.style.display = 'block';
-  if (diff === 0) { banner.textContent = 'المريض مسجل بالفعل في هذا اليوم'; return; }
-  banner.textContent = 'مريض مسجل سابقاً — آخر زيارة ' + (diff > 0 ? 'منذ ' + diff + ' يوم' : lastVisit) + (lastType === 'exam' ? '' : ' (استشارة)');
-  if (lastType === 'exam' && diff > 0) {
-    document.getElementById('ptLastExam').value = toDMY(lastVisit);
+  banner.textContent = 'مريض مسجل سابقاً';
+  const seq = ++pickSeq;
+  const { data, error } = await sb.from('visits').select('day, type, fee, paid').eq('name', name).order('day', { ascending: false }).limit(30);
+  if (error || seq !== pickSeq) return;
+  renderPtHistory(data);
+  if (data.some(r => r.day === db.activeDay)) banner.textContent = 'مريض مسجل سابقاً — ومسجل بالفعل في هذا اليوم';
+  const ex = data.find(r => r.type !== 'consult' && r.day < db.activeDay);
+  if (ex) {
+    document.getElementById('ptLastExam').value = toDMY(ex.day);
     document.getElementById('lastExamGroup').style.display = 'block';
-    onLastExamInput();
-    banner.textContent += ' — تم تحديد نوع الزيارة من تاريخ الكشف';
+    lastExamAuto = true; onLastExamInput(); lastExamAuto = false;
   }
 }
 
@@ -825,6 +886,7 @@ function openPatientModal(id) {
   editingId = id;
   document.getElementById('autocompleteBox').style.display = 'none';
   document.getElementById('historyBanner').style.display = 'none';
+  document.getElementById('ptHistory').style.display = 'none';
   const delBtn = document.getElementById('deletePtBtn');
 
   if (id === null) {
@@ -937,22 +999,41 @@ async function deletePatient() {
   showToast(isAdmin ? 'تم الحذف' : 'تم إلغاء الحجز');
 }
 
-async function cycleStatus(id) {
+function showUndoToast(msg, undo) {
+  const t = document.getElementById('toast');
+  t.innerHTML = '<span></span> <button class="toast-undo">تراجع</button>';
+  t.firstChild.textContent = msg;
+  t.querySelector('button').onclick = () => { t.style.display = 'none'; undo(); };
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 6000);
+}
+let movedId = null;
+async function cycleStatus(id, target, silent) {
   const pt = db.patients.find(p => p.id === id);
   if (!pt) return;
-  if (!isAdmin && pt.status === 'done') return showToast('تم تأكيد الكشف — للتراجع اطلب المدير');
   const order = ['waiting', 'inside', 'done'];
-  const next = order[(order.indexOf(pt.status) + 1) % order.length];
+  const next = target || order[(order.indexOf(pt.status) + 1) % order.length];
+  const prev = pt.status;
+  if (next === prev) return;
   const { data, error } = await sb.from('visits').update({ status: next }).eq('id', id).select('id');
   if (error) return fail(error);
   if (!data.length) return showToast('غير مسموح');
-  pt.status = next; // instant feedback; realtime refresh confirms
+  pt.status = next; pt.updatedAt = Date.now(); movedId = id;
   render();
+  if (next === 'inside') { const el = document.querySelector(`.card[data-id="${id}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (!silent) showUndoToast(next === 'inside' ? pt.name + ' دخل للدكتور' : next === 'done' ? 'تم الكشف على ' + pt.name : pt.name + ' رجع للانتظار', () => cycleStatus(id, prev, true));
 }
 
 /* ==================== RENDER ==================== */
 function turnNo(list, p) { return list.filter(q => (q.type === 'consult') === (p.type === 'consult')).indexOf(p) + 1; }
 function turnNo(list, p) { return list.filter(q => (q.type === 'consult') === (p.type === 'consult')).indexOf(p) + 1; }
+function statusControls(p) {
+  const b = (cls, to, label) => `<button class="${cls}" onclick="event.stopPropagation(); cycleStatus('${p.id}', '${to}')">${label}</button>`;
+  if (p.status === 'waiting') return b('act-btn go', 'inside', 'دخول للدكتور');
+  if (p.status === 'inside') return `<div class="act-group">${b('act-btn fin', 'done', 'تم الكشف')}${b('act-mini', 'waiting', 'رجوع')}</div>`;
+  return `<div class="act-group"><span class="done-tag">تم الكشف</span>${b('act-mini', 'inside', 'تراجع')}</div>`;
+}
 function renderList() {
   const sess = getCurrentSession();
   const container = document.getElementById('patientList');
@@ -983,7 +1064,7 @@ function renderList() {
     const cardCls = !isAdmin ? 'card' : (p.status === 'inside' ? 'card status-inside' : (p.status === 'done' ? 'card status-done' : 'card'));
     const rest = p.fee - p.paid, isC = p.type === 'consult';
     return `
-      <div class="${cardCls}" onclick="openSheet('${p.id}')">
+      <div class="${cardCls}" data-id="${p.id}" onclick="openSheet('${p.id}')">
         <div class="card-top">
           <div class="patient-info">
             <div class="num-badge ${isC ? 'consult' : ''}">${turn[p.id]}</div>
@@ -992,7 +1073,7 @@ function renderList() {
               ${p.phone ? `<div class="pt-phone">${esc(p.phone)}</div>` : ''}
             </div>
           </div>
-          ${isAdmin ? `<button class="status-btn ${st.cls}" onclick="event.stopPropagation(); cycleStatus('${p.id}')">${st.text}</button>` : ''}
+          ${isAdmin ? statusControls(p) : ''}
         </div>
         <div class="meta-row">
           <span class="badge ${isC ? 'badge-type-consult' : 'badge-type-exam'}">${isC ? 'استشارة' : 'كشف'}</span>
@@ -1002,15 +1083,25 @@ function renderList() {
         </div>
       </div>`;
   };
-  const act = isAdmin ? filtered.filter(p => p.status !== 'done') : filtered;
-  const done = isAdmin ? filtered.filter(p => p.status === 'done') : [];
-  const byRank = (a, b) => (a.status === 'inside' ? 0 : 1) - (b.status === 'inside' ? 0 : 1);
-  const secs = [
-    ['الكشوفات', act.filter(p => p.type !== 'consult').sort(byRank)],
-    ['الاستشارات', act.filter(p => p.type === 'consult').sort(byRank)],
-    ['تم الكشف', done]
-  ].filter(x => x[1].length);
-  container.innerHTML = secs.map(([t, l]) => (secs.length > 1 ? `<div class="sec-head">${t} <span>${l.length}</span></div>` : '') + l.map(card).join('')).join('');
+  const before = {};
+  container.querySelectorAll('.card[data-id]').forEach(el => { before[el.dataset.id] = el.getBoundingClientRect(); });
+  const isEx = p => p.type !== 'consult';
+  const secs = (isAdmin ? [
+    ['عند الدكتور', filtered.filter(p => p.status === 'inside')],
+    ['الكشوفات', filtered.filter(p => p.status === 'waiting' && isEx(p))],
+    ['الاستشارات', filtered.filter(p => p.status === 'waiting' && !isEx(p))],
+    ['تم الكشف', filtered.filter(p => p.status === 'done').sort((a, b) => b.updatedAt - a.updatedAt)]
+  ] : [
+    ['الكشوفات', filtered.filter(isEx)],
+    ['الاستشارات', filtered.filter(p => !isEx(p))]
+  ]).filter(x => x[1].length);
+  container.innerHTML = secs.map(([t, l]) => (secs.length > 1 ? `<div class="sec-head ${t === 'عند الدكتور' ? 'now' : ''}">${t} <span>${l.length}</span>${t === 'تم الكشف' ? `<small class="sec-sub">${l.filter(isEx).length} كشف · ${l.filter(p => !isEx(p)).length} استشارة</small>` : ''}</div>` : '') + l.map(card).join('')).join('');
+  container.querySelectorAll('.card[data-id]').forEach(el => {
+    const b = before[el.dataset.id];
+    if (b) { const a = el.getBoundingClientRect(), dy = b.top - a.top, dx = b.left - a.left; if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 280, easing: 'ease' }); }
+    if (el.dataset.id === movedId) { el.classList.add('just-moved'); }
+  });
+  movedId = null;
 }
 
 function render() {
@@ -1021,10 +1112,14 @@ function render() {
   document.getElementById('stat-total').textContent = sess.patients.length;
   const isEx = p => p.type !== 'consult';
   checkBackupReminder();
-  document.getElementById('stat-lbl-2').textContent = isAdmin ? 'في الانتظار' : 'كشوفات';
-  document.getElementById('stat-lbl-3').textContent = isAdmin ? 'تم الكشف' : 'استشارات';
-  document.getElementById('stat-waiting').textContent = isAdmin ? sess.patients.filter(p => p.status === 'waiting').length : sess.patients.filter(isEx).length;
-  document.getElementById('stat-done').textContent = isAdmin ? sess.patients.filter(p => p.status === 'done').length : sess.patients.filter(p => !isEx(p)).length;
+  const exs = sess.patients.filter(isEx), cons = sess.patients.filter(p => !isEx(p));
+  const dn = a => a.filter(p => p.status === 'done').length;
+  const lbl = (id, t, sub) => { document.getElementById(id).innerHTML = t + (sub ? '<span class="stat-sub mut">' + sub + '</span>' : ''); };
+  document.getElementById('stat-waiting').textContent = exs.length;
+  document.getElementById('stat-done').textContent = cons.length;
+  lbl('stat-lbl-1', 'الحالات', isAdmin ? 'تم ' + dn(sess.patients) + ' · منتظر ' + (sess.patients.length - dn(sess.patients)) : '');
+  lbl('stat-lbl-2', 'الكشوفات', isAdmin ? 'تم ' + dn(exs) + ' · منتظر ' + (exs.length - dn(exs)) : '');
+  lbl('stat-lbl-3', 'الاستشارات', isAdmin ? 'تم ' + dn(cons) + ' · منتظر ' + (cons.length - dn(cons)) : '');
   const paidSum = sess.patients.reduce((s, p) => s + (Number(p.paid) || 0), 0);
   const feeSum = sess.patients.reduce((s, p) => s + (Number(p.fee) || 0), 0);
   document.getElementById('stat-total-fee').textContent = paidSum;
@@ -1676,12 +1771,12 @@ function onLastExamInput() {
   if (days <= CONSULT_DAYS) {
     selectVisitType('consult', 0);
     selectPayMethod('آجل / مجاني', document.querySelector('[data-pay="آجل / مجاني"]'));
-    hint.textContent = `مر ${days} يوم على الكشف — استشارة مجانية (خلال ${CONSULT_DAYS} يوم)`;
+    hint.textContent = `${lastExamAuto ? 'تم تحديد نوع الزيارة من آخر كشف — ' : ''}مر ${days} يوم — استشارة مجانية (خلال ${CONSULT_DAYS} يوم)`;
     hint.classList.add('ok');
   } else {
     selectVisitType('exam', 200);
     if (selectedPay === 'آجل / مجاني') selectPayMethod('كاش', document.querySelector('[data-pay="كاش"]'));
-    hint.textContent = `مر ${days} يوم على الكشف — تعدّت ${CONSULT_DAYS} يوم، فبتتحسب كشف جديد`;
+    hint.textContent = `${lastExamAuto ? 'تم تحديد نوع الزيارة من آخر كشف — ' : ''}مر ${days} يوم — تعدّت ${CONSULT_DAYS} يوم، فبتتحسب كشف جديد`;
     hint.classList.add('warn');
   }
   syncLastExamVisibility();
