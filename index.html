@@ -278,6 +278,20 @@
   
     .stat-sub.mut { color: var(--muted); font-weight: 500; }
     .sec-sub { font-weight: 500; color: var(--muted); font-size: 12px; }
+  
+    .fab { transition: transform .25s ease, opacity .25s ease; }
+    .fab.hide { transform: translateY(130px); opacity: 0; pointer-events: none; }
+    .badge-moved { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+  
+    .vision-bar { display: flex; align-items: center; gap: 10px; padding: 2px var(--pad) 10px; font-size: 13px; color: var(--muted); }
+    .vision-bar b { color: var(--ink); font-size: 14px; }
+    .vbar { flex: 1; height: 7px; border-radius: 4px; background: #dfe5ec; overflow: hidden; }
+    .vbar i { display: block; height: 100%; background: var(--primary); border-radius: 4px; transition: width .3s; }
+    .badge-entry { background: #e8f0fb; color: var(--blue); font-weight: 600; }
+    .vis-btn, .due-btn { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+    .card.status-done { padding: 9px 12px; opacity: .9; }
+    .card.status-done .pt-name { font-size: 15px; }
+    .card.status-done .meta-row { margin-top: 5px; }
   </style>
 </head>
 <body>
@@ -327,6 +341,7 @@
   <div class="stat-box"><div class="stat-num" style="color:var(--blue)" id="stat-total-fee">0</div><div class="stat-lbl">المحصّل (ج)<span id="stat-remain" class="stat-sub"></span></div></div>
 </div>
 
+<div id="visionBar" class="vision-bar admin-only"></div>
 <div class="controls">
   <div class="search-wrap">
     <input type="text" class="search-input" id="searchInput" placeholder="ابحث بالاسم أو رقم الدور أو الموبايل" oninput="handleSearch()" />
@@ -335,7 +350,6 @@
   <div class="filters">
     <button class="chip active" onclick="setFilter('all', this)">الكل</button>
     <button class="chip admin-only" onclick="setFilter('waiting', this)">في الانتظار </button>
-    <button class="chip admin-only" onclick="setFilter('inside', this)">عند الدكتور </button>
     <button class="chip admin-only" onclick="setFilter('done', this)">تم الكشف</button>
     <button class="chip admin-only" onclick="setFilter('novision', this)">بدون قياس نظر</button>
     <button class="chip" onclick="setFilter('unpaid', this)">عليهم متبقي</button>
@@ -618,7 +632,7 @@ function fail(e) {
 }
 function mapVisit(r) {
   return { id: r.id, name: r.name, phone: r.phone || '', type: r.type, fee: r.fee, paid: r.paid == null ? r.fee : r.paid,
-    paid2: r.paid2 || 0, payMethod2: r.pay_method2 || '', vision: !!r.vision_done, lastExam: r.last_exam_date || '',
+    paid2: r.paid2 || 0, entered: r.entered_at ? Date.parse(r.entered_at) : 0, payMethod2: r.pay_method2 || '', vision: !!r.vision_done, lastExam: r.last_exam_date || '',
     payMethod: r.pay_method, note: r.note || '', status: r.status, updatedAt: Date.parse(r.updated_at) || 0 };
 }
 function mapPatient(r) {
@@ -762,7 +776,7 @@ function updateRoleUI() {
   const topbar = document.getElementById('topbar');
   const badge = document.getElementById('roleBadge');
   const clearBtn = document.getElementById('clearDayBtn');
-  const who = me && me.full_name ? ' — ' + me.full_name : '';
+  const who = me && me.full_name && !['المدير', 'الاستقبال', 'مدير', 'استقبال'].includes(me.full_name.trim()) ? ' — ' + me.full_name : '';
   if (isAdmin) {
     topbar.classList.add('admin-mode');
     badge.textContent = 'مدير' + who;
@@ -1022,6 +1036,7 @@ async function cycleStatus(id, target, silent) {
   if (error) return fail(error);
   if (!data.length) return showToast('غير مسموح');
   pt.status = next; pt.updatedAt = Date.now(); movedId = id;
+  pt.entered = next === 'waiting' ? 0 : (pt.entered || Date.now());
   render();
   if (next === 'inside') { const el = document.querySelector(`.card[data-id="${id}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   if (!silent) showUndoToast(next === 'inside' ? pt.name + ' دخل للدكتور' : next === 'done' ? 'تم الكشف على ' + pt.name : pt.name + ' رجع للانتظار', () => cycleStatus(id, prev, true));
@@ -1040,6 +1055,8 @@ function renderList() {
   const sess = getCurrentSession();
   const container = document.getElementById('patientList');
   const statusLabels = { waiting: { text: 'في الانتظار', cls: '' }, inside: { text: 'عند الدكتور', cls: 'inside' }, done: { text: 'تم الكشف', cls: 'done' } };
+  const entry = {};
+  sess.patients.filter(p => p.entered).sort((a, b) => a.entered - b.entered).forEach((p, i) => { entry[p.id] = i + 1; });
   const turn = {}; let ce = 0, cc = 0;
   sess.patients.forEach(p => { turn[p.id] = p.type === 'consult' ? ++cc : ++ce; });
   const filtered = sess.patients.filter(p => {
@@ -1080,8 +1097,10 @@ function renderList() {
         <div class="meta-row">
           <span class="badge ${isC ? 'badge-type-consult' : 'badge-type-exam'}">${isC ? 'استشارة' : 'كشف'}</span>
           ${p.fee > 0 ? (rest > 0 ? `<button class="due-btn" onclick="event.stopPropagation(); collectRemaining('${p.id}')">متبقي ${rest} ج</button>` : `<span class="badge paid">مدفوع ${p.fee} ج</span>`) : `<span class="badge">بدون مبلغ</span>`}
-          ${p.note ? `<span class="badge badge-note">${esc(p.note)}</span>` : ''}
-          ${isAdmin ? `<button class="vis-btn ${p.vision ? 'on' : ''}" onclick="event.stopPropagation(); toggleVision('${p.id}')">${p.vision ? 'تم قياس النظر' : 'النظر: لم يتم'}</button>` : ''}
+          ${isAdmin && entry[p.id] ? `<span class="badge badge-entry">دخل رقم ${entry[p.id]}</span>` : ''}
+          ${noteInfo(p.note).rest ? `<span class="badge badge-note">${esc(noteInfo(p.note).rest)}</span>` : ''}
+          ${noteInfo(p.note).moved ? `<span class="badge badge-moved">تأجّل ${arTimes(noteInfo(p.note).moved)}</span>` : ''}
+          ${isAdmin && p.status !== 'done' ? `<button class="vis-btn ${p.vision ? 'on' : ''}" onclick="event.stopPropagation(); toggleVision('${p.id}')">${p.vision ? 'تم قياس النظر' : 'النظر: لم يتم'}</button>` : ''}
         </div>
       </div>`;
   };
@@ -1092,7 +1111,7 @@ function renderList() {
     ['عند الدكتور', filtered.filter(p => p.status === 'inside')],
     ['الكشوفات', filtered.filter(p => p.status === 'waiting' && isEx(p))],
     ['الاستشارات', filtered.filter(p => p.status === 'waiting' && !isEx(p))],
-    ['تم الكشف', filtered.filter(p => p.status === 'done').sort((a, b) => b.updatedAt - a.updatedAt)]
+    ['تم الكشف', filtered.filter(p => p.status === 'done')]
   ] : [
     ['الكشوفات', filtered.filter(isEx)],
     ['الاستشارات', filtered.filter(p => !isEx(p))]
@@ -1121,6 +1140,8 @@ function render() {
   document.getElementById('stat-done').textContent = cons.length;
   lbl('stat-lbl-1', 'الحالات', isAdmin ? 'تم ' + dn(sess.patients) + ' · منتظر ' + (sess.patients.length - dn(sess.patients)) : '');
   lbl('stat-lbl-2', 'الكشوفات', isAdmin ? 'تم ' + dn(exs) + ' · منتظر ' + (exs.length - dn(exs)) : '');
+  const vn = sess.patients.filter(p => p.vision).length, vt = sess.patients.length;
+  document.getElementById('visionBar').innerHTML = vt ? `<span>قياس النظر</span><b dir="ltr">${vn} / ${vt}</b><div class="vbar"><i style="width:${Math.round(vn / vt * 100)}%"></i></div>` : '';
   lbl('stat-lbl-3', 'الاستشارات', isAdmin ? 'تم ' + dn(cons) + ' · منتظر ' + (cons.length - dn(cons)) : '');
   const paidSum = sess.patients.reduce((s, p) => s + (Number(p.paid) || 0), 0);
   const feeSum = sess.patients.reduce((s, p) => s + (Number(p.fee) || 0), 0);
@@ -1476,15 +1497,26 @@ async function openAudit() {
 function checkBackupReminder() {
   const el = document.getElementById('backupBanner');
   if (!isAdmin) { el.style.display = 'none'; return; }
+  if ((localStorage.getItem('clinic_backup_snooze') || '') > localISO(new Date())) { el.style.display = 'none'; return; }
   const last = localStorage.getItem('clinic_last_backup');
   const days = last ? daysBetween(last, localISO(new Date())) : null;
   if (days !== null && days < 7) { el.style.display = 'none'; return; }
-  el.innerHTML = (days === null ? 'لسه ماعملتش نسخة احتياطية.' : 'مر ' + days + ' يوم على آخر نسخة احتياطية.') + ' <button class="link-btn" onclick="exportFullBackup()">حمّلها دلوقتي</button>';
+  el.innerHTML = (days === null ? 'لسه ماعملتش نسخة احتياطية.' : 'مر ' + days + ' يوم على آخر نسخة احتياطية.') + ' <button class="link-btn" onclick="exportFullBackup()">حمّلها دلوقتي</button> <button class="link-btn" style="color:var(--muted); margin-inline-start:10px;" onclick="snoozeBackup()">لاحقاً</button>';
   el.style.display = 'block';
 }
 
 
 /* ==================== MOVE BOOKING, HISTORY, UNPAID ==================== */
+function arTimes(n) { return n === 1 ? 'مرة' : n === 2 ? 'مرتين' : (n <= 10 ? n + ' مرات' : n + ' مرة'); }
+function noteInfo(n) {
+  let count = 0, last = '';
+  const rest = [];
+  String(n || '').split(' · ').map(x => x.trim()).filter(Boolean).forEach(x => {
+    const m = x.match(/^منقول من (\S+)(?: \(تأجّل (\d+)\))?$/);
+    if (m) { count = m[2] ? Math.max(count, +m[2]) : count + 1; last = m[1]; } else rest.push(x);
+  });
+  return { rest: rest.join(' · '), moved: count, last };
+}
 function waNum(ph) { const d = normDigits(String(ph)).replace(/\D/g, ''); return d.startsWith('01') ? '2' + d : d; }
 
 let moveId = null;
@@ -1508,7 +1540,8 @@ async function moveVisit(day) {
   const p = db.patients.find(x => x.id === moveId);
   if (!p || !needOnline()) return;
   if (day === db.activeDay) return showToast('ده نفس اليوم الحالي');
-  const note = (p.note ? p.note + ' · ' : '') + 'منقول من ' + toDMY(db.activeDay);
+  const ni = noteInfo(p.note);
+  const note = (ni.rest ? ni.rest + ' · ' : '') + 'منقول من ' + toDMY(db.activeDay) + ' (تأجّل ' + (ni.moved + 1) + ')';
   const { data, error } = await sb.from('visits').update({ day, note }).eq('id', moveId).select('id');
   if (error) return fail(error);
   if (!data.length) return showToast('غير مسموح');
@@ -1578,7 +1611,9 @@ function openSheet(id) {
       ${row('المبلغ', p.fee > 0 ? `${p.paid} / ${p.fee} ج` : 'بدون مبلغ')}
       ${p.paid > 0 ? row('طريقة الدفع', esc(p.payMethod || 'كاش') + (p.paid2 > 0 ? ` + دفعة ثانية ${p.paid2} ج (${esc(p.payMethod2)})` : '')) : ''}
       ${p.lastExam ? row('الكشف السابق', toDMY(p.lastExam) + ' (منذ ' + daysBetween(p.lastExam, db.activeDay) + ' يوم)') : ''}
-      ${p.note ? row('ملاحظات', esc(p.note)) : ''}
+      ${noteInfo(p.note).rest ? row('ملاحظات', esc(noteInfo(p.note).rest)) : ''}
+      ${noteInfo(p.note).moved ? row('التأجيل', 'تأجّل ' + arTimes(noteInfo(p.note).moved) + ' — آخرها من ' + esc(noteInfo(p.note).last)) : ''}
+      ${isAdmin && p.entered ? row('ترتيب الدخول للدكتور', 'رقم ' + db.patients.filter(q => q.entered && q.entered <= p.entered).length) : ''}
       ${isAdmin ? row('الحالة', { waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]) + row('قياس النظر', p.vision ? 'تم' : 'لم يتم') : ''}
     </div>
     <div class="sheet-actions">
@@ -1689,6 +1724,22 @@ async function staffPass(id) {
   if (!password || !needOnline()) return;
   try { await callStaff({ action: 'password', id, password }); showToast('تم تغيير كلمة السر'); } catch (e) { showToast(e.message); }
 }
+
+
+function snoozeBackup() {
+  const d = new Date(); d.setDate(d.getDate() + 3);
+  localStorage.setItem('clinic_backup_snooze', localISO(d));
+  document.getElementById('backupBanner').style.display = 'none';
+}
+/* 2) the floating "new booking" button gets out of the way while scrolling down */
+(function fabAutoHide() {
+  let lastY = 0;
+  window.addEventListener('scroll', () => {
+    const fab = document.querySelector('.fab'), y = window.scrollY;
+    if (fab) fab.classList.toggle('hide', y > lastY && y > 120);
+    lastY = y;
+  }, { passive: true });
+})();
 
 /* ==================== START ==================== */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
