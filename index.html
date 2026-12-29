@@ -299,6 +299,16 @@
     body:not(.is-admin):not(.is-viewer) .see-only, body:not(.is-admin):not(.is-viewer) .report-only { display: none !important; }
     body.is-viewer .fab, body.is-viewer .sheet-actions { display: none !important; }
     body.is-viewer .due-btn, body.is-viewer .vis-btn { pointer-events: none; }
+  
+    body.is-viewer .nav-item[data-nav=patients], body.is-viewer .nav-item[data-nav=unpaid],
+    body.is-viewer .new-day-btn, body.is-viewer .chip.vhide, body.is-viewer .pt-phone, body.is-viewer .hide-viewer { display: none !important; }
+    body.is-viewer .pt-name { font-size: 17px; }
+    body.is-viewer .card { cursor: pointer; padding: 14px; }
+    body.is-viewer .meta-row { margin-top: 10px; }
+    .vpill { padding: 6px 13px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .vpill.waiting { background: var(--amber-bg); color: var(--amber); }
+    .vpill.inside { background: var(--blue); color: #fff; }
+    .vpill.done { background: #e7f4ec; color: var(--green); }
   </style>
 </head>
 <body>
@@ -358,8 +368,8 @@
     <button class="chip active" onclick="setFilter('all', this)">الكل</button>
     <button class="chip see-only" onclick="setFilter('waiting', this)">في الانتظار </button>
     <button class="chip see-only" onclick="setFilter('done', this)">تم الكشف</button>
-    <button class="chip see-only" onclick="setFilter('novision', this)">بدون قياس نظر</button>
-    <button class="chip" onclick="setFilter('unpaid', this)">عليهم متبقي</button>
+    <button class="chip see-only vhide" onclick="setFilter('novision', this)">بدون قياس نظر</button>
+    <button class="chip vhide" onclick="setFilter('unpaid', this)">عليهم متبقي</button>
     <button class="chip rec-only" onclick="setFilter('exam', this)">كشوفات</button>
     <button class="chip rec-only" onclick="setFilter('consult', this)">استشارات</button>
   </div>
@@ -569,7 +579,7 @@
     </div>
     <div id="adminToolsSection" class="menu">
       <div class="menu-title">اليوم الحالي</div>
-      <button class="menu-btn" onclick="closeModal('toolsModal'); openNewSessionModal()">فتح يوم آخر<i>›</i></button>
+      <button class="menu-btn hide-viewer" onclick="closeModal('toolsModal'); openNewSessionModal()">فتح يوم آخر<i>›</i></button>
       <button class="menu-btn" onclick="closeModal('toolsModal'); setTimeout(() => window.print(), 250);">طباعة قائمة اليوم<i>›</i></button>
       <button class="menu-btn admin-only" onclick="moveDay()">نقل كل حجوزات اليوم لتاريخ آخر<i>›</i></button>
       <button class="menu-btn admin-only" onclick="closeDay()">إلغاء يوم العيادة (الدكتور مش هيحضر)<i>›</i></button>
@@ -795,7 +805,7 @@ function updateRoleUI() {
     badge.textContent = 'مدير' + who;
   } else {
     topbar.classList.remove('admin-mode');
-    badge.textContent = (isViewer ? 'متابعة (قراءة فقط)' : 'استقبال') + who;
+    badge.textContent = isViewer ? 'متابعة فقط' : 'استقبال' + who;
   }
   if (clearBtn) clearBtn.style.display = isAdmin ? 'block' : 'none';
   document.body.classList.toggle('is-admin', isAdmin);
@@ -1106,11 +1116,11 @@ function renderList() {
               ${p.phone ? `<div class="pt-phone">${esc(p.phone)}</div>` : ''}
             </div>
           </div>
-          ${isAdmin ? statusControls(p) : (isViewer ? `<span class="badge ${p.status === 'done' ? 'paid' : (p.status === 'inside' ? 'badge-entry' : '')}">${{ waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]}</span>` : '')}
+          ${isAdmin ? statusControls(p) : (isViewer ? `<span class="vpill ${p.status}">${{ waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]}</span>` : '')}
         </div>
         <div class="meta-row">
           <span class="badge ${isC ? 'badge-type-consult' : 'badge-type-exam'}">${isC ? 'استشارة' : 'كشف'}</span>
-          ${p.fee > 0 ? (rest > 0 ? `<button class="due-btn" onclick="event.stopPropagation(); collectRemaining('${p.id}')">متبقي ${rest} ج</button>` : `<span class="badge paid">مدفوع ${p.fee} ج</span>`) : `<span class="badge">بدون مبلغ</span>`}
+          ${isViewer ? '' : p.fee > 0 ? (rest > 0 ? `<button class="due-btn" onclick="event.stopPropagation(); collectRemaining('${p.id}')">متبقي ${rest} ج</button>` : `<span class="badge paid">مدفوع ${p.fee} ج</span>`) : `<span class="badge">بدون مبلغ</span>`}
           ${SEE() && entry[p.id] ? `<span class="badge badge-entry">دخل رقم ${entry[p.id]}</span>` : ''}
           ${noteInfo(p.note).rest ? `<span class="badge badge-note">${esc(noteInfo(p.note).rest)}</span>` : ''}
           ${noteInfo(p.note).moved ? `<span class="badge badge-moved">تأجّل ${arTimes(noteInfo(p.note).moved)}</span>` : ''}
@@ -1273,7 +1283,7 @@ function monthLabel(ym) { const [y, m] = ym.split('-'); return MONTHS_AR[+m - 1]
 function sumMonth(ym) { return repData.filter(r => r.day.startsWith(ym)).reduce(addRow, ZERO()); }
 
 async function openReports() {
-  if (!isAdmin) return;
+  if (!SEE()) return;
   document.getElementById('reportsModal').classList.add('open');
   document.getElementById('repBody').innerHTML = '<div class="empty"><span>جاري التحميل...</span></div>';
   const { data, error } = await sb.from('day_stats').select('*').order('day', { ascending: false }).limit(5000);
@@ -1615,7 +1625,7 @@ function openSheet(id) {
   const p = db.patients.find(x => x.id === id);
   if (!p) return;
   const rest = p.fee - p.paid, isC = p.type === 'consult';
-  const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  const row = (k, v) => (isViewer && ['التليفون', 'المبلغ', 'طريقة الدفع'].includes(k)) ? '' : `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   const btn = (label, fn, cls) => `<button class="sheet-btn ${cls || ''}" onclick="${fn}">${label}</button>`;
   const go = fn => `closeModal('visitSheet'); ${fn}`;
   document.getElementById('sheetTitle').textContent = p.name;
