@@ -292,6 +292,9 @@
     .card.status-done { padding: 9px 12px; opacity: .9; }
     .card.status-done .pt-name { font-size: 15px; }
     .card.status-done .meta-row { margin-top: 5px; }
+  
+    .rep-tools { flex-wrap: wrap; }
+    .rep-tools .field-input { flex: 1 1 100%; }
   </style>
 </head>
 <body>
@@ -509,7 +512,10 @@
     </div>
     <div class="rep-tools">
       <select class="field-input" id="repMonth" onchange="renderReport()"></select>
-      <button class="btn-outline" style="width:auto; padding:10px 14px;" onclick="exportMonthExcel()">تصدير إكسيل</button>
+      <button class="btn-save" style="width:auto; flex:2; margin:0; padding:11px 14px;" onclick="sendMonthWhatsApp()">إرسال للدكتور واتساب</button>
+      <button class="btn-outline" style="width:auto; flex:1; padding:11px 10px;" onclick="copyMonthText()">نسخ</button>
+      <button class="btn-outline" style="width:auto; flex:1; padding:11px 10px;" onclick="exportMonthExcel()">إكسيل</button>
+      <button class="link-btn" style="flex-basis:100%; text-align:right;" onclick="setDoctorNumber()">رقم واتساب الدكتور</button>
     </div>
     <div id="repBody"><div class="empty"><span>جاري التحميل...</span></div></div>
   </div>
@@ -1740,6 +1746,63 @@ function snoozeBackup() {
     lastY = y;
   }, { passive: true });
 })();
+
+
+/* ==================== MONTH REPORT -> WHATSAPP (for the doctor) ==================== */
+const fmtN = n => Number(n || 0).toLocaleString('en-US');
+function shortDay(iso) { const d = new Date(iso + 'T00:00:00'); return DAY_NAMES[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1); }
+function buildMonthText(ym) {
+  const t = sumMonth(ym);
+  const days = repData.filter(r => r.day.startsWith(ym) && r.n > 0).sort((a, b) => a.day.localeCompare(b.day));
+  const months = [...new Set(repData.map(r => r.day.slice(0, 7)))].sort();
+  const prev = months[months.indexOf(ym) - 1];
+  const avg = (a, b) => b ? Math.round(a / b) : 0;
+  const line = '━━━━━━━━━━━━━━━';
+  const out = [
+    `*تقرير شهر ${monthLabel(ym)}*`, db.clinicTitle, line,
+    '*الإيرادات*',
+    `المحصّل: *${fmtN(t.paid)} جنيه*`,
+    `كاش: ${fmtN(t.cash)} ج | إنستاباي: ${fmtN(t.insta)} ج`,
+    ...(t.fee > t.paid ? [`متبقي لم يُحصَّل: ${fmtN(t.fee - t.paid)} ج`] : []),
+    line, '*الحالات*',
+    `الإجمالي: *${t.n}* (كشوفات ${t.exams} | استشارات ${t.consults})`,
+    `أيام العمل: ${t.days}`,
+    `المتوسط في اليوم: ${avg(t.n, t.days)} حالة | ${fmtN(avg(t.paid, t.days))} ج`
+  ];
+  if (prev) {
+    const p = sumMonth(prev).paid;
+    if (p > 0) { const pc = Math.round((t.paid - p) / p * 100); out.push(`${pc >= 0 ? 'أعلى' : 'أقل'} بنسبة ${Math.abs(pc)}% من ${monthLabel(prev)} (${fmtN(p)} ج)`); }
+  }
+  out.push(line, '*تفاصيل الأيام*', ...days.map(r => `${shortDay(r.day)} — ${r.n} حالة — ${fmtN(r.paid)} ج`));
+  return out.join('\n');
+}
+function monthTextNow() { const ym = document.getElementById('repMonth').value; return ym ? buildMonthText(ym) : ''; }
+function sendMonthWhatsApp() {
+  const text = monthTextNow();
+  if (!text) return showToast('مفيش بيانات للشهر ده');
+  let num = localStorage.getItem('clinic_doctor_wa');
+  if (num === null) {
+    const v = prompt('رقم واتساب الدكتور (مثال 01012345678)\nأو سيبه فاضي وإنت تختار الشخص من واتساب:', '');
+    if (v === null) return;
+    num = v ? waNum(v) : '';
+    localStorage.setItem('clinic_doctor_wa', num);
+  }
+  window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank');
+}
+function setDoctorNumber() {
+  const cur = localStorage.getItem('clinic_doctor_wa') || '';
+  const v = prompt('رقم واتساب الدكتور (فاضي = تختار الشخص كل مرة):', cur);
+  if (v === null) return;
+  localStorage.setItem('clinic_doctor_wa', v ? waNum(v) : '');
+  showToast('تم حفظ الرقم');
+}
+function copyMonthText() {
+  const text = monthTextNow();
+  if (!text) return;
+  const done = () => showToast('تم نسخ التقرير');
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => showToast('تعذر النسخ'));
+  else { const a = document.createElement('textarea'); a.value = text; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); done(); }
+}
 
 /* ==================== START ==================== */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
