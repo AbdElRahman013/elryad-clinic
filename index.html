@@ -220,7 +220,7 @@
     .day-select { flex: 1; max-width: none; text-align: center; font-size: 15px; }
     .step-btn, .new-day-btn { background: #fff; border: 1px solid var(--border); color: var(--ink); border-radius: 8px; padding: 8px 11px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; min-height: 38px; }
     .new-day-btn { background: var(--ink); color: #fff; border-color: var(--ink); }
-    body.is-admin .rec-only { display: none !important; }
+    body.is-admin .rec-only, body.is-viewer .rec-only { display: none !important; }
     .card { cursor: pointer; padding: 12px 14px; }
     .card:active { background: #f4f7fa; }
     .badge.paid { background: #e7f4ec; color: var(--green); font-weight: 600; }
@@ -295,6 +295,10 @@
   
     .rep-tools { flex-wrap: wrap; }
     .rep-tools .field-input { flex: 1 1 100%; }
+  
+    body:not(.is-admin):not(.is-viewer) .see-only, body:not(.is-admin):not(.is-viewer) .report-only { display: none !important; }
+    body.is-viewer .fab, body.is-viewer .sheet-actions { display: none !important; }
+    body.is-viewer .due-btn, body.is-viewer .vis-btn { pointer-events: none; }
   </style>
 </head>
 <body>
@@ -344,7 +348,7 @@
   <div class="stat-box"><div class="stat-num" style="color:var(--blue)" id="stat-total-fee">0</div><div class="stat-lbl">المحصّل (ج)<span id="stat-remain" class="stat-sub"></span></div></div>
 </div>
 
-<div id="visionBar" class="vision-bar admin-only"></div>
+<div id="visionBar" class="vision-bar see-only"></div>
 <div class="controls">
   <div class="search-wrap">
     <input type="text" class="search-input" id="searchInput" placeholder="ابحث بالاسم أو رقم الدور أو الموبايل" oninput="handleSearch()" />
@@ -352,9 +356,9 @@
   </div>
   <div class="filters">
     <button class="chip active" onclick="setFilter('all', this)">الكل</button>
-    <button class="chip admin-only" onclick="setFilter('waiting', this)">في الانتظار </button>
-    <button class="chip admin-only" onclick="setFilter('done', this)">تم الكشف</button>
-    <button class="chip admin-only" onclick="setFilter('novision', this)">بدون قياس نظر</button>
+    <button class="chip see-only" onclick="setFilter('waiting', this)">في الانتظار </button>
+    <button class="chip see-only" onclick="setFilter('done', this)">تم الكشف</button>
+    <button class="chip see-only" onclick="setFilter('novision', this)">بدون قياس نظر</button>
     <button class="chip" onclick="setFilter('unpaid', this)">عليهم متبقي</button>
     <button class="chip rec-only" onclick="setFilter('exam', this)">كشوفات</button>
     <button class="chip rec-only" onclick="setFilter('consult', this)">استشارات</button>
@@ -368,7 +372,7 @@
   <button class="nav-item active" data-nav="today" onclick="navTo('today')"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>اليوم</button>
   <button class="nav-item" data-nav="patients" onclick="navTo('patients')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 5.2a3.3 3.3 0 0 1 0 5.6M18 14.4c2 .7 3.5 2.4 3.5 5.6"/></svg>المرضى</button>
   <button class="nav-item" data-nav="unpaid" onclick="navTo('unpaid')"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>المتبقيات</button>
-  <button class="nav-item admin-only" data-nav="reports" onclick="navTo('reports')"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>التقارير</button>
+  <button class="nav-item report-only" data-nav="reports" onclick="navTo('reports')"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>التقارير</button>
   <button class="nav-item" data-nav="more" onclick="navTo('more')"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>المزيد</button>
 </nav>
 
@@ -512,10 +516,10 @@
     </div>
     <div class="rep-tools">
       <select class="field-input" id="repMonth" onchange="renderReport()"></select>
-      <button class="btn-save" style="width:auto; flex:2; margin:0; padding:11px 14px;" onclick="sendMonthWhatsApp()">إرسال للدكتور واتساب</button>
-      <button class="btn-outline" style="width:auto; flex:1; padding:11px 10px;" onclick="copyMonthText()">نسخ</button>
-      <button class="btn-outline" style="width:auto; flex:1; padding:11px 10px;" onclick="exportMonthExcel()">إكسيل</button>
-      <button class="link-btn" style="flex-basis:100%; text-align:right;" onclick="setDoctorNumber()">رقم واتساب الدكتور</button>
+      <button class="btn-save admin-only" style="width:auto; flex:2; margin:0; padding:11px 14px;" onclick="sendMonthWhatsApp()">إرسال للدكتور واتساب</button>
+      <button class="btn-outline admin-only" style="width:auto; flex:1; padding:11px 10px;" onclick="copyMonthText()">نسخ</button>
+      <button class="btn-outline admin-only" style="width:auto; flex:1; padding:11px 10px;" onclick="exportMonthExcel()">إكسيل</button>
+      <button class="link-btn admin-only" style="flex-basis:100%; text-align:right;" onclick="setDoctorNumber()">رقم واتساب الدكتور</button>
     </div>
     <div id="repBody"><div class="empty"><span>جاري التحميل...</span></div></div>
   </div>
@@ -587,8 +591,9 @@
 <div class="modal-backdrop" id="staffModal" onclick="closeModalOnBg(event, 'staffModal')">
   <div class="modal"><div class="modal-header"><h3 class="modal-title">إدارة الموظفين</h3><button class="close-btn" onclick="closeModal('staffModal')">إغلاق</button></div>
     <div id="staffList"><div class="empty"><span>جاري التحميل...</span></div></div>
-    <div class="sum-head" style="margin-top:16px;">إضافة حساب استقبال</div>
+    <div class="sum-head" style="margin-top:16px;">إضافة حساب</div>
     <div class="field-group"><label class="field-label">الاسم</label><input type="text" class="field-input" id="stName" /></div>
+    <div class="field-group"><label class="field-label">نوع الحساب</label><select class="field-input" id="stRole"><option value="reception">استقبال (حجز وتعديل)</option><option value="viewer">الدكتور — متابعة فقط (قراءة)</option></select></div>
     <div class="field-group"><label class="field-label">الإيميل</label><input type="email" class="field-input" id="stEmail" autocomplete="off" style="direction:ltr; text-align:right;" /></div>
     <div class="field-group"><label class="field-label">كلمة السر (6 أحرف على الأقل)</label><input type="text" class="field-input" id="stPass" autocomplete="off" style="direction:ltr; text-align:right;" /></div>
     <button class="btn-save" onclick="staffAdd()">إضافة الحساب</button></div>
@@ -608,7 +613,8 @@ const CONFIG = {
 };
 
 let sb = null;
-let isAdmin = false;
+let isAdmin = false, isViewer = false;
+function SEE() { return isAdmin || isViewer; }
 let me = null;
 let channel = null;
 let refreshTimer = null;
@@ -681,7 +687,7 @@ async function doLogout() {
   if (!confirm('تسجيل الخروج؟')) return;
   if (channel) { sb.removeChannel(channel); channel = null; }
   await sb.auth.signOut();
-  me = null; isAdmin = false; closeModal('toolsModal');
+  me = null; isAdmin = false; isViewer = false; closeModal('toolsModal');
   showLogin('');
 }
 
@@ -697,6 +703,7 @@ async function afterLogin(user) {
   }
   me = prof;
   isAdmin = prof.role === 'admin';
+  isViewer = prof.role === 'viewer';
   hideLogin();
   const saved = localStorage.getItem('clinic_active_day');
   db.activeDay = saved || getNextClinicDates()[0].id;
@@ -788,10 +795,11 @@ function updateRoleUI() {
     badge.textContent = 'مدير' + who;
   } else {
     topbar.classList.remove('admin-mode');
-    badge.textContent = 'استقبال' + who;
+    badge.textContent = (isViewer ? 'متابعة (قراءة فقط)' : 'استقبال') + who;
   }
   if (clearBtn) clearBtn.style.display = isAdmin ? 'block' : 'none';
   document.body.classList.toggle('is-admin', isAdmin);
+  document.body.classList.toggle('is-viewer', isViewer);
 }
 
 /* ==================== CLINIC DAYS ==================== */
@@ -1086,7 +1094,7 @@ function renderList() {
   }
   const card = p => {
     const st = statusLabels[p.status] || statusLabels.waiting;
-    const cardCls = !isAdmin ? 'card' : (p.status === 'inside' ? 'card status-inside' : (p.status === 'done' ? 'card status-done' : 'card'));
+    const cardCls = !SEE() ? 'card' : (p.status === 'inside' ? 'card status-inside' : (p.status === 'done' ? 'card status-done' : 'card'));
     const rest = p.fee - p.paid, isC = p.type === 'consult';
     return `
       <div class="${cardCls}" data-id="${p.id}" onclick="openSheet('${p.id}')">
@@ -1098,14 +1106,15 @@ function renderList() {
               ${p.phone ? `<div class="pt-phone">${esc(p.phone)}</div>` : ''}
             </div>
           </div>
-          ${isAdmin ? statusControls(p) : ''}
+          ${isAdmin ? statusControls(p) : (isViewer ? `<span class="badge ${p.status === 'done' ? 'paid' : (p.status === 'inside' ? 'badge-entry' : '')}">${{ waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]}</span>` : '')}
         </div>
         <div class="meta-row">
           <span class="badge ${isC ? 'badge-type-consult' : 'badge-type-exam'}">${isC ? 'استشارة' : 'كشف'}</span>
           ${p.fee > 0 ? (rest > 0 ? `<button class="due-btn" onclick="event.stopPropagation(); collectRemaining('${p.id}')">متبقي ${rest} ج</button>` : `<span class="badge paid">مدفوع ${p.fee} ج</span>`) : `<span class="badge">بدون مبلغ</span>`}
-          ${isAdmin && entry[p.id] ? `<span class="badge badge-entry">دخل رقم ${entry[p.id]}</span>` : ''}
+          ${SEE() && entry[p.id] ? `<span class="badge badge-entry">دخل رقم ${entry[p.id]}</span>` : ''}
           ${noteInfo(p.note).rest ? `<span class="badge badge-note">${esc(noteInfo(p.note).rest)}</span>` : ''}
           ${noteInfo(p.note).moved ? `<span class="badge badge-moved">تأجّل ${arTimes(noteInfo(p.note).moved)}</span>` : ''}
+          ${isViewer && p.status !== 'done' ? `<span class="badge ${p.vision ? 'paid' : ''}">${p.vision ? 'تم قياس النظر' : 'النظر: لم يتم'}</span>` : ''}
           ${isAdmin && p.status !== 'done' ? `<button class="vis-btn ${p.vision ? 'on' : ''}" onclick="event.stopPropagation(); toggleVision('${p.id}')">${p.vision ? 'تم قياس النظر' : 'النظر: لم يتم'}</button>` : ''}
         </div>
       </div>`;
@@ -1113,7 +1122,7 @@ function renderList() {
   const before = {};
   container.querySelectorAll('.card[data-id]').forEach(el => { before[el.dataset.id] = el.getBoundingClientRect(); });
   const isEx = p => p.type !== 'consult';
-  const secs = (isAdmin ? [
+  const secs = (SEE() ? [
     ['عند الدكتور', filtered.filter(p => p.status === 'inside')],
     ['الكشوفات', filtered.filter(p => p.status === 'waiting' && isEx(p))],
     ['الاستشارات', filtered.filter(p => p.status === 'waiting' && !isEx(p))],
@@ -1144,11 +1153,11 @@ function render() {
   const lbl = (id, t, sub) => { document.getElementById(id).innerHTML = t + (sub ? '<span class="stat-sub mut">' + sub + '</span>' : ''); };
   document.getElementById('stat-waiting').textContent = exs.length;
   document.getElementById('stat-done').textContent = cons.length;
-  lbl('stat-lbl-1', 'الحالات', isAdmin ? 'تم ' + dn(sess.patients) + ' · منتظر ' + (sess.patients.length - dn(sess.patients)) : '');
-  lbl('stat-lbl-2', 'الكشوفات', isAdmin ? 'تم ' + dn(exs) + ' · منتظر ' + (exs.length - dn(exs)) : '');
+  lbl('stat-lbl-1', 'الحالات', SEE() ? 'تم ' + dn(sess.patients) + ' · منتظر ' + (sess.patients.length - dn(sess.patients)) : '');
+  lbl('stat-lbl-2', 'الكشوفات', SEE() ? 'تم ' + dn(exs) + ' · منتظر ' + (exs.length - dn(exs)) : '');
   const vn = sess.patients.filter(p => p.vision).length, vt = sess.patients.length;
   document.getElementById('visionBar').innerHTML = vt ? `<span>قياس النظر</span><b dir="ltr">${vn} / ${vt}</b><div class="vbar"><i style="width:${Math.round(vn / vt * 100)}%"></i></div>` : '';
-  lbl('stat-lbl-3', 'الاستشارات', isAdmin ? 'تم ' + dn(cons) + ' · منتظر ' + (cons.length - dn(cons)) : '');
+  lbl('stat-lbl-3', 'الاستشارات', SEE() ? 'تم ' + dn(cons) + ' · منتظر ' + (cons.length - dn(cons)) : '');
   const paidSum = sess.patients.reduce((s, p) => s + (Number(p.paid) || 0), 0);
   const feeSum = sess.patients.reduce((s, p) => s + (Number(p.fee) || 0), 0);
   document.getElementById('stat-total-fee').textContent = paidSum;
@@ -1565,8 +1574,8 @@ async function openHistory(i) {
   document.getElementById('histModal').classList.add('open');
   const { data, error } = await sb.from('visits').select('day, type, fee, paid, status').eq('name', d.name).order('day', { ascending: false }).limit(100);
   if (error) { body.innerHTML = ''; return fail(error); }
-  body.innerHTML = data.length ? `<div style="overflow-x:auto;"><table class="summary-table"><thead><tr><th>اليوم</th><th>النوع</th><th>المدفوع</th>${isAdmin ? '<th>الحالة</th>' : ''}</tr></thead><tbody>
-    ${data.map(r => `<tr class="rowlink" onclick="closeModal('histModal'); closeModal('directoryModal'); switchSession('${r.day}')"><td>${esc(dayLabel(r.day))}</td><td>${r.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${r.paid} / ${r.fee}</td>${isAdmin ? `<td>${r.status === 'done' ? 'تم' : (r.status === 'inside' ? 'بالداخل' : 'انتظار')}</td>` : ''}</tr>`).join('')}
+  body.innerHTML = data.length ? `<div style="overflow-x:auto;"><table class="summary-table"><thead><tr><th>اليوم</th><th>النوع</th><th>المدفوع</th>${SEE() ? '<th>الحالة</th>' : ''}</tr></thead><tbody>
+    ${data.map(r => `<tr class="rowlink" onclick="closeModal('histModal'); closeModal('directoryModal'); switchSession('${r.day}')"><td>${esc(dayLabel(r.day))}</td><td>${r.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${r.paid} / ${r.fee}</td>${SEE() ? `<td>${r.status === 'done' ? 'تم' : (r.status === 'inside' ? 'بالداخل' : 'انتظار')}</td>` : ''}</tr>`).join('')}
     </tbody></table></div>` : '<div class="empty"><span>مفيش زيارات مسجلة</span></div>';
 }
 
@@ -1619,8 +1628,8 @@ function openSheet(id) {
       ${p.lastExam ? row('الكشف السابق', toDMY(p.lastExam) + ' (منذ ' + daysBetween(p.lastExam, db.activeDay) + ' يوم)') : ''}
       ${noteInfo(p.note).rest ? row('ملاحظات', esc(noteInfo(p.note).rest)) : ''}
       ${noteInfo(p.note).moved ? row('التأجيل', 'تأجّل ' + arTimes(noteInfo(p.note).moved) + ' — آخرها من ' + esc(noteInfo(p.note).last)) : ''}
-      ${isAdmin && p.entered ? row('ترتيب الدخول للدكتور', 'رقم ' + db.patients.filter(q => q.entered && q.entered <= p.entered).length) : ''}
-      ${isAdmin ? row('الحالة', { waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]) + row('قياس النظر', p.vision ? 'تم' : 'لم يتم') : ''}
+      ${SEE() && p.entered ? row('ترتيب الدخول للدكتور', 'رقم ' + db.patients.filter(q => q.entered && q.entered <= p.entered).length) : ''}
+      ${SEE() ? row('الحالة', { waiting: 'في الانتظار', inside: 'عند الدكتور', done: 'تم الكشف' }[p.status]) + row('قياس النظر', p.vision ? 'تم' : 'لم يتم') : ''}
     </div>
     <div class="sheet-actions">
       ${rest > 0 ? btn('تحصيل المتبقي ' + rest + ' ج', go(`collectRemaining('${id}')`), 'primary full') : ''}
@@ -1693,11 +1702,11 @@ async function loadStaff() {
   const box = document.getElementById('staffList');
   try {
     const { users } = await callStaff({ action: 'list' });
-    const label = { admin: 'مدير', reception: 'استقبال' };
+    const label = { admin: 'مدير', reception: 'استقبال', viewer: 'متابعة' };
     box.innerHTML = users.map(u => `<div class="dir-row">
       <div class="dir-info"><div class="dir-name">${esc(u.full_name || '—')} <small style="color:var(--muted);">(${label[u.role] || u.role})</small></div>
       <div class="dir-sub" dir="ltr" style="text-align:right;">${esc(u.email)}</div></div>
-      ${u.role === 'reception' ? `<button class="q-pill" onclick="staffPass('${u.id}')">كلمة سر</button><button class="q-pill danger" onclick="staffDelete('${u.id}', '${esc(u.full_name || u.email).replace(/'/g, '')}')">حذف</button>` : ''}
+      ${u.role !== 'admin' ? `<button class="q-pill" onclick="staffPass('${u.id}')">كلمة سر</button><button class="q-pill danger" onclick="staffDelete('${u.id}', '${esc(u.full_name || u.email).replace(/'/g, '')}')">حذف</button>` : ''}
     </div>`).join('') || '<div class="empty"><span>مفيش حسابات</span></div>';
   } catch (e) { box.innerHTML = `<div class="empty"><span>${esc(e.message)}</span></div>`; }
 }
@@ -1713,9 +1722,10 @@ async function staffAdd() {
   const full_name = document.getElementById('stName').value.trim();
   const email = document.getElementById('stEmail').value.trim();
   const password = document.getElementById('stPass').value;
+  const role = document.getElementById('stRole').value;
   if (!email || password.length < 6) return showToast('اكتب الإيميل وكلمة سر 6 أحرف على الأقل');
   try {
-    await callStaff({ action: 'create', email, password, full_name });
+    await callStaff({ action: 'create', email, password, full_name, role });
     showToast('تم إضافة الحساب');
     ['stName', 'stEmail', 'stPass'].forEach(i => document.getElementById(i).value = '');
     loadStaff();
@@ -2068,16 +2078,16 @@ function openFinishDayModal() {
       <div class="sum-card"><div class="val" style="color:var(--amber);">${due - got} ج</div><div class="lbl">متبقي لم يُحصَّل</div></div>
       <div class="sum-card"><div class="val">${cash} ج</div><div class="lbl">كاش</div></div>
       <div class="sum-card"><div class="val">${insta} ج</div><div class="lbl">إنستاباي</div></div>
-      ${isAdmin ? `<div class="sum-card"><div class="val">${P.filter(p => p.status === 'done').length} / ${P.length}</div><div class="lbl">تم كشفهم</div></div>
+      ${SEE() ? `<div class="sum-card"><div class="val">${P.filter(p => p.status === 'done').length} / ${P.length}</div><div class="lbl">تم كشفهم</div></div>
       <div class="sum-card"><div class="val">${P.filter(p => p.vision).length} / ${P.length}</div><div class="lbl">تم قياس نظرهم</div></div>`
       : `<div class="sum-card"><div class="val">${exams}</div><div class="lbl">كشوفات</div></div>
       <div class="sum-card"><div class="val">${consults}</div><div class="lbl">استشارات</div></div>`}
     </div>
     <div class="modal-note">${exams} كشف · ${consults} استشارة · إجمالي المستحق ${due} ج</div>
     <div style="overflow-x:auto;"><table class="summary-table">
-      <thead><tr><th>#</th><th>الاسم</th><th>النوع</th><th>الكلي</th><th>المدفوع</th><th>المتبقي</th>${isAdmin ? '<th>الحالة</th>' : ''}</tr></thead>
+      <thead><tr><th>#</th><th>الاسم</th><th>النوع</th><th>الكلي</th><th>المدفوع</th><th>المتبقي</th>${SEE() ? '<th>الحالة</th>' : ''}</tr></thead>
       <tbody>${P.map((p, i) => `<tr><td>${turnNo(P, p)}</td><td>${esc(p.name)}${p.note ? ` <small style="color:var(--red)">(${esc(p.note)})</small>` : ''}</td>
-        <td>${p.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${p.fee}</td><td>${p.paid}</td><td>${p.fee - p.paid}</td>${isAdmin ? `<td>${stTxt(p)}</td>` : ''}</tr>`).join('')}</tbody>
+        <td>${p.type === 'consult' ? 'استشارة' : 'كشف'}</td><td>${p.fee}</td><td>${p.paid}</td><td>${p.fee - p.paid}</td>${SEE() ? `<td>${stTxt(p)}</td>` : ''}</tr>`).join('')}</tbody>
     </table></div>${isAdmin && !isLocked() && P.length ? `<button class="btn-save" style="margin-top:12px;" onclick="finishDay()">إنهاء اليوم وقفله</button>` : ''}`;
   document.getElementById('finishModal').classList.add('open');
 }
@@ -2094,7 +2104,7 @@ function renderDirectory() {
         <div class="dir-sub">${esc(d.phone) || 'بدون رقم'} · زيارات: ${d.visitsCount} · آخر زيارة: ${esc(d.lastVisit) || '-'}</div>
       </div>
       <button class="q-pill" onclick="openHistory(${i})">السجل</button>
-      <button class="q-pill" onclick="bookFromDirectory(${i})">حجز</button>
+      ${isViewer ? '' : `<button class="q-pill" onclick="bookFromDirectory(${i})">حجز</button>`}
       ${isAdmin ? `<button class="q-pill danger" onclick="deleteFromDirectory(${i})">حذف</button>` : ''}
     </div>`).join('') : '<div class="empty"><span>لا يوجد مرضى مطابقون</span></div>';
 }
